@@ -1,0 +1,12 @@
+{
+  "$schema": "https://langgra.ph/schema.json",
+  "python_version": "3.12",
+  "source": {
+    "kind": "uv",
+    "root": "."
+  },
+  "graphs": {
+    "lose_bot": "gtm_agents/lose_bot/graph.py:graph",
+    "deal_bot": "gtm_agents/deal_bot/graph.py:graph"
+  }
+}

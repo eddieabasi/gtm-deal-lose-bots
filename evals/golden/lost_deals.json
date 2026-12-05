@@ -1,0 +1,750 @@
+[
+  {
+    "id": "deal_0001",
+    "name": "Brightparcel - new logo",
+    "account": "Brightparcel",
+    "segment": "smb",
+    "industry": "logistics",
+    "stage": "closed_lost",
+    "stage_lost": "qualification",
+    "outcome": "lost",
+    "amount": 37000,
+    "currency": "USD",
+    "close_date": "2026-11-30",
+    "owner": "Amina Okonkwo",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0001-note",
+        "kind": "note",
+        "occurred_at": "2026-11-30",
+        "author": "Amina Okonkwo",
+        "subject": null,
+        "body": "AE note (Amina Okonkwo). Call with Brightparcel. Brightparcel said the implementation effort was the blocker. It was too long to deploy before their peak season, so they walked away."
+      },
+      {
+        "id": "deal_0001-email",
+        "kind": "email",
+        "occurred_at": "2026-11-30",
+        "author": "Amina Okonkwo",
+        "subject": "Recap for Brightparcel",
+        "body": "Hi team, recap from Brightparcel. Brightparcel said the implementation effort was the blocker. It was too long to deploy before their peak season, so they walked away. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0001-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-11-30",
+        "author": "Amina Okonkwo",
+        "subject": "Close call",
+        "body": "Amina Okonkwo: How did the buying group land?\nBuyer at Brightparcel: Brightparcel said the implementation effort was the blocker. It was too long to deploy before their peak season, so they walked away."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "implementation_effort",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0002",
+    "name": "Reedloom Textiles - new logo",
+    "account": "Reedloom Textiles",
+    "segment": "smb",
+    "industry": "manufacturing",
+    "stage": "closed_lost",
+    "stage_lost": "evaluation",
+    "outcome": "lost",
+    "amount": 14000,
+    "currency": "USD",
+    "close_date": "2026-12-03",
+    "owner": "Luis Herrera",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0002-note",
+        "kind": "note",
+        "occurred_at": "2026-12-03",
+        "author": "Luis Herrera",
+        "subject": null,
+        "body": "AE note (Luis Herrera). Call with Reedloom Textiles. Reedloom Textiles was ready to buy until procurement blocked the vendor record. Counsel sent legal redlines we could not close this month."
+      },
+      {
+        "id": "deal_0002-email",
+        "kind": "email",
+        "occurred_at": "2026-12-03",
+        "author": "Luis Herrera",
+        "subject": "Recap for Reedloom Textiles",
+        "body": "Hi team, recap from Reedloom Textiles. Reedloom Textiles was ready to buy until procurement blocked the vendor record. Counsel sent legal redlines we could not close this month. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0002-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-03",
+        "author": "Luis Herrera",
+        "subject": "Close call",
+        "body": "Luis Herrera: How did the buying group land?\nBuyer at Reedloom Textiles: Reedloom Textiles was ready to buy until procurement blocked the vendor record. Counsel sent legal redlines we could not close this month."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "procurement_block",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0005",
+    "name": "Kindling People Ops - new logo",
+    "account": "Kindling People Ops",
+    "segment": "smb",
+    "industry": "b2b_software",
+    "stage": "closed_lost",
+    "stage_lost": "evaluation",
+    "outcome": "lost",
+    "amount": 35000,
+    "currency": "USD",
+    "close_date": "2026-12-02",
+    "owner": "Greta Holm",
+    "competitor": "Aperture",
+    "activities": [
+      {
+        "id": "deal_0005-note",
+        "kind": "note",
+        "occurred_at": "2026-12-02",
+        "author": "Greta Holm",
+        "subject": null,
+        "body": "AE note (Greta Holm). Call with Kindling People Ops. Kindling People Ops called the missing audit export a product gap. We do not support the workflow Aperture showed them."
+      },
+      {
+        "id": "deal_0005-email",
+        "kind": "email",
+        "occurred_at": "2026-12-02",
+        "author": "Greta Holm",
+        "subject": "Recap for Kindling People Ops",
+        "body": "Hi team, recap from Kindling People Ops. Kindling People Ops called the missing audit export a product gap. We do not support the workflow Aperture showed them. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0005-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-02",
+        "author": "Greta Holm",
+        "subject": "Close call",
+        "body": "Greta Holm: How did the buying group land?\nBuyer at Kindling People Ops: Kindling People Ops called the missing audit export a product gap. We do not support the workflow Aperture showed them."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "product_gap",
+    "label_competitor": "Aperture"
+  },
+  {
+    "id": "deal_0006",
+    "name": "Kettle and Kite Goods - new logo",
+    "account": "Kettle and Kite Goods",
+    "segment": "smb",
+    "industry": "cpg",
+    "stage": "closed_lost",
+    "stage_lost": "discovery",
+    "outcome": "lost",
+    "amount": 31000,
+    "currency": "USD",
+    "close_date": "2026-11-29",
+    "owner": "Samir Qureshi",
+    "competitor": "Knotwork",
+    "activities": [
+      {
+        "id": "deal_0006-note",
+        "kind": "note",
+        "occurred_at": "2026-11-29",
+        "author": "Samir Qureshi",
+        "subject": null,
+        "body": "AE note (Samir Qureshi). Call with Kettle and Kite Goods. Kettle and Kite Goods said the package was too expensive. The team was over budget, and Knotwork won the comparison."
+      },
+      {
+        "id": "deal_0006-email",
+        "kind": "email",
+        "occurred_at": "2026-11-29",
+        "author": "Samir Qureshi",
+        "subject": "Recap for Kettle and Kite Goods",
+        "body": "Hi team, recap from Kettle and Kite Goods. Kettle and Kite Goods said the package was too expensive. The team was over budget, and Knotwork won the comparison. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0006-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-11-29",
+        "author": "Samir Qureshi",
+        "subject": "Close call",
+        "body": "Samir Qureshi: How did the buying group land?\nBuyer at Kettle and Kite Goods: Kettle and Kite Goods said the package was too expensive. The team was over budget, and Knotwork won the comparison."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "price",
+    "label_competitor": "Knotwork"
+  },
+  {
+    "id": "deal_0007",
+    "name": "Sableford Mutual - new logo",
+    "account": "Sableford Mutual",
+    "segment": "enterprise",
+    "industry": "fintech",
+    "stage": "closed_lost",
+    "stage_lost": "qualification",
+    "outcome": "lost",
+    "amount": 382000,
+    "currency": "USD",
+    "close_date": "2026-12-02",
+    "owner": "Amina Okonkwo",
+    "competitor": "Brassline",
+    "activities": [
+      {
+        "id": "deal_0007-note",
+        "kind": "note",
+        "occurred_at": "2026-12-02",
+        "author": "Amina Okonkwo",
+        "subject": null,
+        "body": "AE note (Amina Okonkwo). Call with Sableford Mutual. Sableford Mutual renewed the incumbent Brassline before our proposal reached counsel. The switch never started."
+      },
+      {
+        "id": "deal_0007-email",
+        "kind": "email",
+        "occurred_at": "2026-12-02",
+        "author": "Amina Okonkwo",
+        "subject": "Recap for Sableford Mutual",
+        "body": "Hi team, recap from Sableford Mutual. Sableford Mutual renewed the incumbent Brassline before our proposal reached counsel. The switch never started. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0007-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-02",
+        "author": "Amina Okonkwo",
+        "subject": "Close call",
+        "body": "Amina Okonkwo: How did the buying group land?\nBuyer at Sableford Mutual: Sableford Mutual renewed the incumbent Brassline before our proposal reached counsel. The switch never started."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "incumbent_renewal",
+    "label_competitor": "Brassline"
+  },
+  {
+    "id": "deal_0008",
+    "name": "Redcedar Payments - new logo",
+    "account": "Redcedar Payments",
+    "segment": "enterprise",
+    "industry": "fintech",
+    "stage": "closed_lost",
+    "stage_lost": "proposal",
+    "outcome": "lost",
+    "amount": 295000,
+    "currency": "USD",
+    "close_date": "2026-11-30",
+    "owner": "Luis Herrera",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0008-note",
+        "kind": "note",
+        "occurred_at": "2026-11-30",
+        "author": "Luis Herrera",
+        "subject": null,
+        "body": "AE note (Luis Herrera). Call with Redcedar Payments. The sponsor left during planning at Redcedar Payments. Once the champion left, nobody would restart the review."
+      },
+      {
+        "id": "deal_0008-email",
+        "kind": "email",
+        "occurred_at": "2026-11-30",
+        "author": "Luis Herrera",
+        "subject": "Recap for Redcedar Payments",
+        "body": "Hi team, recap from Redcedar Payments. The sponsor left during planning at Redcedar Payments. Once the champion left, nobody would restart the review. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0008-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-11-30",
+        "author": "Luis Herrera",
+        "subject": "Close call",
+        "body": "Luis Herrera: How did the buying group land?\nBuyer at Redcedar Payments: The sponsor left during planning at Redcedar Payments. Once the champion left, nobody would restart the review."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "champion_left",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0009",
+    "name": "Fernwhistle Learning - new logo",
+    "account": "Fernwhistle Learning",
+    "segment": "smb",
+    "industry": "education",
+    "stage": "closed_lost",
+    "stage_lost": "discovery",
+    "outcome": "lost",
+    "amount": 25000,
+    "currency": "USD",
+    "close_date": "2026-11-29",
+    "owner": "Priya Raman",
+    "competitor": "Aperture",
+    "activities": [
+      {
+        "id": "deal_0009-note",
+        "kind": "note",
+        "occurred_at": "2026-11-29",
+        "author": "Priya Raman",
+        "subject": null,
+        "body": "AE note (Priya Raman). Call with Fernwhistle Learning. Fernwhistle Learning called the missing audit export a product gap. We do not support the workflow Aperture showed them."
+      },
+      {
+        "id": "deal_0009-email",
+        "kind": "email",
+        "occurred_at": "2026-11-29",
+        "author": "Priya Raman",
+        "subject": "Recap for Fernwhistle Learning",
+        "body": "Hi team, recap from Fernwhistle Learning. Fernwhistle Learning called the missing audit export a product gap. We do not support the workflow Aperture showed them. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0009-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-11-29",
+        "author": "Priya Raman",
+        "subject": "Close call",
+        "body": "Priya Raman: How did the buying group land?\nBuyer at Fernwhistle Learning: Fernwhistle Learning called the missing audit export a product gap. We do not support the workflow Aperture showed them."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "product_gap",
+    "label_competitor": "Aperture"
+  },
+  {
+    "id": "deal_0010",
+    "name": "Dunewell Energy - new logo",
+    "account": "Dunewell Energy",
+    "segment": "enterprise",
+    "industry": "climate_tech",
+    "stage": "closed_lost",
+    "stage_lost": "evaluation",
+    "outcome": "lost",
+    "amount": 405000,
+    "currency": "USD",
+    "close_date": "2026-12-03",
+    "owner": "Jonah Ellis",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0010-note",
+        "kind": "note",
+        "occurred_at": "2026-12-03",
+        "author": "Jonah Ellis",
+        "subject": null,
+        "body": "AE note (Jonah Ellis). Call with Dunewell Energy. The security team at Dunewell Energy said the security review failed on logging and key management. That compliance blocked any further meetings."
+      },
+      {
+        "id": "deal_0010-email",
+        "kind": "email",
+        "occurred_at": "2026-12-03",
+        "author": "Jonah Ellis",
+        "subject": "Recap for Dunewell Energy",
+        "body": "Hi team, recap from Dunewell Energy. The security team at Dunewell Energy said the security review failed on logging and key management. That compliance blocked any further meetings. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0010-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-03",
+        "author": "Jonah Ellis",
+        "subject": "Close call",
+        "body": "Jonah Ellis: How did the buying group land?\nBuyer at Dunewell Energy: The security team at Dunewell Energy said the security review failed on logging and key management. That compliance blocked any further meetings."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "security_compliance",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0011",
+    "name": "Glassharbor Hotels - new logo",
+    "account": "Glassharbor Hotels",
+    "segment": "mid_market",
+    "industry": "hospitality",
+    "stage": "closed_lost",
+    "stage_lost": "evaluation",
+    "outcome": "lost",
+    "amount": 83000,
+    "currency": "USD",
+    "close_date": "2026-12-04",
+    "owner": "Greta Holm",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0011-note",
+        "kind": "note",
+        "occurred_at": "2026-12-04",
+        "author": "Greta Holm",
+        "subject": null,
+        "body": "AE note (Greta Holm). Call with Glassharbor Hotels. Discovery showed Glassharbor Hotels was not a fit. They described a poor fit between our workflow and how their reps sell."
+      },
+      {
+        "id": "deal_0011-email",
+        "kind": "email",
+        "occurred_at": "2026-12-04",
+        "author": "Greta Holm",
+        "subject": "Recap for Glassharbor Hotels",
+        "body": "Hi team, recap from Glassharbor Hotels. Discovery showed Glassharbor Hotels was not a fit. They described a poor fit between our workflow and how their reps sell. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0011-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-04",
+        "author": "Greta Holm",
+        "subject": "Close call",
+        "body": "Greta Holm: How did the buying group land?\nBuyer at Glassharbor Hotels: Discovery showed Glassharbor Hotels was not a fit. They described a poor fit between our workflow and how their reps sell."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "poor_fit",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0013",
+    "name": "Yellowspine Analytics - new logo",
+    "account": "Yellowspine Analytics",
+    "segment": "enterprise",
+    "industry": "b2b_software",
+    "stage": "closed_lost",
+    "stage_lost": "proposal",
+    "outcome": "lost",
+    "amount": 416000,
+    "currency": "USD",
+    "close_date": "2026-12-05",
+    "owner": "Amina Okonkwo",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0013-note",
+        "kind": "note",
+        "occurred_at": "2026-12-05",
+        "author": "Amina Okonkwo",
+        "subject": null,
+        "body": "AE note (Amina Okonkwo). Call with Yellowspine Analytics. Yellowspine Analytics stopped the deal after the security review failed. Their compliance blocked a rollout without a current report."
+      },
+      {
+        "id": "deal_0013-email",
+        "kind": "email",
+        "occurred_at": "2026-12-05",
+        "author": "Amina Okonkwo",
+        "subject": "Recap for Yellowspine Analytics",
+        "body": "Hi team, recap from Yellowspine Analytics. Yellowspine Analytics stopped the deal after the security review failed. Their compliance blocked a rollout without a current report. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0013-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-05",
+        "author": "Amina Okonkwo",
+        "subject": "Close call",
+        "body": "Amina Okonkwo: How did the buying group land?\nBuyer at Yellowspine Analytics: Yellowspine Analytics stopped the deal after the security review failed. Their compliance blocked a rollout without a current report."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "security_compliance",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0014",
+    "name": "Halcyon Metering - new logo",
+    "account": "Halcyon Metering",
+    "segment": "mid_market",
+    "industry": "manufacturing",
+    "stage": "closed_lost",
+    "stage_lost": "discovery",
+    "outcome": "lost",
+    "amount": 48000,
+    "currency": "USD",
+    "close_date": "2026-12-05",
+    "owner": "Luis Herrera",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0014-note",
+        "kind": "note",
+        "occurred_at": "2026-12-05",
+        "author": "Luis Herrera",
+        "subject": null,
+        "body": "AE note (Luis Herrera). Call with Halcyon Metering. The close slipped because Halcyon Metering called it a timing loss. They will revisit next quarter after the planning cycle."
+      },
+      {
+        "id": "deal_0014-email",
+        "kind": "email",
+        "occurred_at": "2026-12-05",
+        "author": "Luis Herrera",
+        "subject": "Recap for Halcyon Metering",
+        "body": "Hi team, recap from Halcyon Metering. The close slipped because Halcyon Metering called it a timing loss. They will revisit next quarter after the planning cycle. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0014-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-05",
+        "author": "Luis Herrera",
+        "subject": "Close call",
+        "body": "Luis Herrera: How did the buying group land?\nBuyer at Halcyon Metering: The close slipped because Halcyon Metering called it a timing loss. They will revisit next quarter after the planning cycle."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "timing",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0017",
+    "name": "Cinderwheel Robotics - new logo",
+    "account": "Cinderwheel Robotics",
+    "segment": "mid_market",
+    "industry": "manufacturing",
+    "stage": "closed_lost",
+    "stage_lost": "evaluation",
+    "outcome": "lost",
+    "amount": 48000,
+    "currency": "USD",
+    "close_date": "2026-11-29",
+    "owner": "Greta Holm",
+    "competitor": "Aperture",
+    "activities": [
+      {
+        "id": "deal_0017-note",
+        "kind": "note",
+        "occurred_at": "2026-11-29",
+        "author": "Greta Holm",
+        "subject": null,
+        "body": "AE note (Greta Holm). Call with Cinderwheel Robotics. Finance at Cinderwheel Robotics said we were too expensive next to Aperture. They were over budget and took the lower quote."
+      },
+      {
+        "id": "deal_0017-email",
+        "kind": "email",
+        "occurred_at": "2026-11-29",
+        "author": "Greta Holm",
+        "subject": "Recap for Cinderwheel Robotics",
+        "body": "Hi team, recap from Cinderwheel Robotics. Finance at Cinderwheel Robotics said we were too expensive next to Aperture. They were over budget and took the lower quote. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0017-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-11-29",
+        "author": "Greta Holm",
+        "subject": "Close call",
+        "body": "Greta Holm: How did the buying group land?\nBuyer at Cinderwheel Robotics: Finance at Cinderwheel Robotics said we were too expensive next to Aperture. They were over budget and took the lower quote."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "price",
+    "label_competitor": "Aperture"
+  },
+  {
+    "id": "deal_0021",
+    "name": "Pebblehorn Logistics - new logo",
+    "account": "Pebblehorn Logistics",
+    "segment": "enterprise",
+    "industry": "logistics",
+    "stage": "closed_lost",
+    "stage_lost": "evaluation",
+    "outcome": "lost",
+    "amount": 317000,
+    "currency": "USD",
+    "close_date": "2026-12-04",
+    "owner": "Priya Raman",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0021-note",
+        "kind": "note",
+        "occurred_at": "2026-12-04",
+        "author": "Priya Raman",
+        "subject": null,
+        "body": "AE note (Priya Raman). Call with Pebblehorn Logistics. Our champion left Pebblehorn Logistics last month. The sponsor left with no named replacement, and the evaluation stopped."
+      },
+      {
+        "id": "deal_0021-email",
+        "kind": "email",
+        "occurred_at": "2026-12-04",
+        "author": "Priya Raman",
+        "subject": "Recap for Pebblehorn Logistics",
+        "body": "Hi team, recap from Pebblehorn Logistics. Our champion left Pebblehorn Logistics last month. The sponsor left with no named replacement, and the evaluation stopped. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0021-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-04",
+        "author": "Priya Raman",
+        "subject": "Close call",
+        "body": "Priya Raman: How did the buying group land?\nBuyer at Pebblehorn Logistics: Our champion left Pebblehorn Logistics last month. The sponsor left with no named replacement, and the evaluation stopped."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "champion_left",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0023",
+    "name": "Kindling People Ops - new logo",
+    "account": "Kindling People Ops",
+    "segment": "smb",
+    "industry": "b2b_software",
+    "stage": "closed_lost",
+    "stage_lost": "negotiation",
+    "outcome": "lost",
+    "amount": 23000,
+    "currency": "USD",
+    "close_date": "2026-11-30",
+    "owner": "Greta Holm",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0023-note",
+        "kind": "note",
+        "occurred_at": "2026-11-30",
+        "author": "Greta Holm",
+        "subject": null,
+        "body": "AE note (Greta Holm). Call with Kindling People Ops. Kindling People Ops went quiet after the second meeting. There was no decision, and the team kept the status quo."
+      },
+      {
+        "id": "deal_0023-email",
+        "kind": "email",
+        "occurred_at": "2026-11-30",
+        "author": "Greta Holm",
+        "subject": "Recap for Kindling People Ops",
+        "body": "Hi team, recap from Kindling People Ops. Kindling People Ops went quiet after the second meeting. There was no decision, and the team kept the status quo. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0023-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-11-30",
+        "author": "Greta Holm",
+        "subject": "Close call",
+        "body": "Greta Holm: How did the buying group land?\nBuyer at Kindling People Ops: Kindling People Ops went quiet after the second meeting. There was no decision, and the team kept the status quo."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "no_decision",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0024",
+    "name": "Kettle and Kite Goods - new logo",
+    "account": "Kettle and Kite Goods",
+    "segment": "smb",
+    "industry": "cpg",
+    "stage": "closed_lost",
+    "stage_lost": "discovery",
+    "outcome": "lost",
+    "amount": 15000,
+    "currency": "USD",
+    "close_date": "2026-12-02",
+    "owner": "Samir Qureshi",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0024-note",
+        "kind": "note",
+        "occurred_at": "2026-12-02",
+        "author": "Samir Qureshi",
+        "subject": null,
+        "body": "AE note (Samir Qureshi). Call with Kettle and Kite Goods. Services scoped the rollout for Kettle and Kite Goods and the implementation effort lost the deal. They said it was too long to deploy this year."
+      },
+      {
+        "id": "deal_0024-email",
+        "kind": "email",
+        "occurred_at": "2026-12-02",
+        "author": "Samir Qureshi",
+        "subject": "Recap for Kettle and Kite Goods",
+        "body": "Hi team, recap from Kettle and Kite Goods. Services scoped the rollout for Kettle and Kite Goods and the implementation effort lost the deal. They said it was too long to deploy this year. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0024-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-02",
+        "author": "Samir Qureshi",
+        "subject": "Close call",
+        "body": "Samir Qureshi: How did the buying group land?\nBuyer at Kettle and Kite Goods: Services scoped the rollout for Kettle and Kite Goods and the implementation effort lost the deal. They said it was too long to deploy this year."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "implementation_effort",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0027",
+    "name": "Fernwhistle Learning - new logo",
+    "account": "Fernwhistle Learning",
+    "segment": "smb",
+    "industry": "education",
+    "stage": "closed_lost",
+    "stage_lost": "proposal",
+    "outcome": "lost",
+    "amount": 35000,
+    "currency": "USD",
+    "close_date": "2026-11-30",
+    "owner": "Priya Raman",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0027-note",
+        "kind": "note",
+        "occurred_at": "2026-11-30",
+        "author": "Priya Raman",
+        "subject": null,
+        "body": "AE note (Priya Raman). Call with Fernwhistle Learning. Fernwhistle Learning went quiet after the second meeting. There was no decision, and the team kept the status quo."
+      },
+      {
+        "id": "deal_0027-email",
+        "kind": "email",
+        "occurred_at": "2026-11-30",
+        "author": "Priya Raman",
+        "subject": "Recap for Fernwhistle Learning",
+        "body": "Hi team, recap from Fernwhistle Learning. Fernwhistle Learning went quiet after the second meeting. There was no decision, and the team kept the status quo. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0027-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-11-30",
+        "author": "Priya Raman",
+        "subject": "Close call",
+        "body": "Priya Raman: How did the buying group land?\nBuyer at Fernwhistle Learning: Fernwhistle Learning went quiet after the second meeting. There was no decision, and the team kept the status quo."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "no_decision",
+    "label_competitor": null
+  },
+  {
+    "id": "deal_0028",
+    "name": "Dunewell Energy - new logo",
+    "account": "Dunewell Energy",
+    "segment": "enterprise",
+    "industry": "climate_tech",
+    "stage": "closed_lost",
+    "stage_lost": "proposal",
+    "outcome": "lost",
+    "amount": 320000,
+    "currency": "USD",
+    "close_date": "2026-12-05",
+    "owner": "Jonah Ellis",
+    "competitor": null,
+    "activities": [
+      {
+        "id": "deal_0028-note",
+        "kind": "note",
+        "occurred_at": "2026-12-05",
+        "author": "Jonah Ellis",
+        "subject": null,
+        "body": "AE note (Jonah Ellis). Call with Dunewell Energy. The close slipped because Dunewell Energy called it a timing loss. They will revisit next quarter after the planning cycle."
+      },
+      {
+        "id": "deal_0028-email",
+        "kind": "email",
+        "occurred_at": "2026-12-05",
+        "author": "Jonah Ellis",
+        "subject": "Recap for Dunewell Energy",
+        "body": "Hi team, recap from Dunewell Energy. The close slipped because Dunewell Energy called it a timing loss. They will revisit next quarter after the planning cycle. I will update the forecast after this note."
+      },
+      {
+        "id": "deal_0028-transcript",
+        "kind": "transcript",
+        "occurred_at": "2026-12-05",
+        "author": "Jonah Ellis",
+        "subject": "Close call",
+        "body": "Jonah Ellis: How did the buying group land?\nBuyer at Dunewell Energy: The close slipped because Dunewell Energy called it a timing loss. They will revisit next quarter after the planning cycle."
+      }
+    ],
+    "source": "synthetic",
+    "label_primary_reason": "timing",
+    "label_competitor": null
+  }
+]

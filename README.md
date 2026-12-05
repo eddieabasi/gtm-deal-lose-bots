@@ -1,2 +1,151 @@
 # gtm-deal-lose-bots
-Deal bot and Lose bot for GTM engineering, built with LangGraph and Grok and sending insights to Slack
+
+Two GTM engineering agents on [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) and [xAI Grok](https://docs.x.ai/) through [`ChatXAI`](https://docs.langchain.com/oss/python/integrations/chat/xai). Week 1 ships the Lose bot. The Deal bot is a typed stub that already reads what the Lose bot stores.
+
+All sample deals, accounts, and people are fictional. The repo is meant to stay public, so it does not ship a CRM export.
+
+## Why this is worth building
+
+Closed-lost notes, call transcripts, and emails are where a buyer actually says no. In most CRMs that text stays on the deal. A weekly pass that turns it into a shared pattern — which segments, which competitors, which stages — gives RevOps and GTM leaders something they can take into a forecast review, an enablement session, or a product conversation.
+
+The same rows go into a risk-signal store. A later live-deal copilot can then recognize a stall that looks like a loss the team has already taken, instead of scoring every deal from a blank page.
+
+This repository is the engineering skeleton for that loop. It does not claim a measured lift. The figures a dry run prints are counts from the synthetic week, and the eval report is the deterministic baseline against the golden file in this repo.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph ingest [Ingest]
+    Synthetic[Synthetic CRM JSON]
+    HubSpot[HubSpot adapter]
+  end
+
+  Synthetic --> Adapter[CRM adapter]
+  HubSpot --> Adapter
+  Adapter --> Lose[Lose bot StateGraph]
+  Lose --> Extract[Extract loss reasons]
+  Extract --> Cluster[Cluster by segment, competitor, and stage]
+  Cluster --> Store[(Risk-signal store)]
+  Cluster --> Digest[Weekly win-loss digest]
+  Digest --> Slack[Slack Bolt or dry-run stdout]
+  Lose -. interrupt before any CRM write .-> Adapter
+  Store --> Deal[Deal bot stub]
+  Adapter --> Deal
+```
+
+HubSpot is the first CRM behind the adapter. A later Salesforce adapter implements the same read and gated-write methods. The Lose bot does not import HubSpot types.
+
+The Deal bot graph is wired now and intentionally unfinished:
+
+| Node | Week 1 |
+| --- | --- |
+| `load_deal` | Loads the deal from state or the CRM adapter |
+| `retrieve_risk_signals` | Reads the Lose bot store |
+| `score_deal_risk` | Stub. `risk_score` stays null |
+| `detect_stalled_deal` | Stub. `stalled` stays null |
+| `review_meddicc` | Stub. MEDDICC gaps stay empty |
+| `find_missing_stakeholders` | Stub |
+| `next_best_action` | Stub |
+
+MEDDICC here is metrics, economic buyer, decision criteria, decision process, identify pain, champion, and competition.
+
+## Quickstart
+
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+cp .env.example .env
+uv run gtm-generate --as-of 2026-12-05
+uv run gtm-lose --as-of 2026-12-05 --dry-run
+uv run gtm-eval
+uv run gtm-deal --deal-id deal_open_price
+```
+
+`gtm-lose` prints a readable digest, then the Slack Block Kit payload under `--- slack block kit ---`. No `XAI_API_KEY` and no Slack token are required. Without a key, extraction uses the deterministic baseline in `gtm_agents/lose_bot/extract.py`. Set `XAI_API_KEY` and the default `GTM_EXTRACTOR=auto` switches that step to `ChatXAI`.
+
+`gtm-eval` scores the baseline on `evals/golden/lost_deals.json` and exits non-zero if a labeled deal is missed. `gtm-eval --extractor llm` calls Grok and needs `XAI_API_KEY`.
+
+The API serves a health check, a HubSpot webhook acknowledgement, and manual run endpoints:
+
+```bash
+uv run gtm-serve
+```
+
+- `GET /health`
+- `POST /v1/webhooks/hubspot` validates a closed-lost property change and does not write back
+- `POST /v1/lose-bot/runs` runs the Lose bot in dry-run mode
+- `POST /v1/lose-bot/resume` resumes a paused CRM write when write-back is enabled
+- `POST /v1/deal-bot/runs` runs the Deal bot stub
+
+## Models
+
+Checked on 5 December 2026 against the [xAI reasoning docs](https://docs.x.ai/developers/model-capabilities/text/reasoning) (page updated 25 November 2026):
+
+| Model id | Role |
+| --- | --- |
+| `grok-4.7` | Default. Reasoning effort defaults to high. `none` is rejected. |
+| `grok-4.3` | Cheaper option. Effort defaults to low and may be `none`. |
+
+Set `XAI_MODEL` and, if you need to, `XAI_REASONING_EFFORT`. The same page also lists `grok-4.5` and `grok-4.6`. Unknown model ids are left to the API so a newer id does not require a code change. `langchain-xai` 1.4.1 sends `reasoning_effort` on the xAI request body.
+
+Package floors locked in `uv.lock` after a PyPI check the same day: `langgraph` 1.2.25, `langchain` 1.5.2, `langchain-xai` 1.4.1, `langsmith` 0.16.8, `slack-bolt` 1.31.0.
+
+## Embeddings
+
+xAI's chat catalog does not list a standalone embeddings model that returns vectors for arbitrary text. Collections can index documents with `grok-embedding-small`, and that index stays inside xAI. The provider here is configurable:
+
+- `EMBEDDING_PROVIDER=hash` (default) is a local hashing embedder. No key.
+- `EMBEDDING_PROVIDER=openai` calls the OpenAI embeddings API with `OPENAI_API_KEY`.
+
+Vectors are 64-dimensional by default so the pgvector column width stays stable. SQLite stores the same vectors as JSON and ranks them in process. `docker-compose.yml` starts Postgres with pgvector for a local `DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/gtm`. CI uses SQLite.
+
+## CRM writes and Slack
+
+CRM writes are off unless `CRM_WRITEBACK_ENABLED=true`. When a run is allowed to write, `crm_writeback` calls LangGraph `interrupt()` with the proposed properties and does not call the adapter until a resume payload sets `approved` to true. The adapter raises if writes are still disabled. Pausing is in-process (`InMemorySaver`); a restart drops a paused write.
+
+Slack delivery uses Slack Bolt. Dry-run is the default and prints Block Kit to stdout. Posting requires `SLACK_DRY_RUN=false`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`, and `uv run gtm-lose --no-dry-run`. Point that at a test workspace or a private channel.
+
+## Tracing and evals
+
+`LANGSMITH_TRACING=true` plus `LANGSMITH_API_KEY` turns on LangSmith tracing. Left unset, tracing stays off and CI does not need a key.
+
+The golden file is the lost slice of `generate_deals(seed=7)`. Labels are the reason each note was generated from. The baseline is a regression lock for that vocabulary, not a model benchmark. Run `gtm-eval` to print accuracy, macro F1, and per-reason precision and recall.
+
+## Layout
+
+```
+gtm_agents/lose_bot/     Lose bot state, graph, extractor, clusters
+gtm_agents/deal_bot/     Deal bot state and stub graph
+gtm_agents/crm/          CRM adapter, in-memory CRM, HubSpot client
+gtm_agents/memory/       Risk-signal store (SQLite or Postgres + pgvector)
+gtm_agents/synthetic/    Fictional deals, notes, emails, transcripts
+gtm_agents/slack/        Block Kit digest and Bolt delivery
+gtm_agents/evals/        Metric harness
+gtm_agents/api/          FastAPI app
+evals/golden/            Labeled lost deals
+langgraph.json           Lose and Deal graphs for a later Agent Server deploy
+```
+
+## Deploy
+
+`Dockerfile` and `fly.toml` target Fly.io. Nothing in CI deploys. SQLite on a Fly machine is not durable; set `DATABASE_URL` to Postgres before you treat the store as real. Secrets go in `fly secrets set` (`XAI_API_KEY`, `SLACK_BOT_TOKEN`, `HUBSPOT_TOKEN`, `LANGSMITH_API_KEY`).
+
+`langgraph.json` points both graphs at a uv project so a later move to LangSmith Deployment / Agent Server does not require a rewrite. The exported graphs are compiled without a checkpointer; the server injects one, which is what `interrupt()` needs.
+
+## Roadmap
+
+- **Week 2.** Deal bot for real: deal risk scoring, stalled-deal detection, MEDDICC gaps, missing stakeholders, and next-best-action, using the risk-signal store. Slack delivery into a test workspace, including the write-back approval.
+- **Week 3.** Evals against Grok on messier notes, and a real HubSpot portal behind the existing adapter. Salesforce stays a second adapter, not a rewrite.
+
+## Development
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+uv run gtm-eval
+```
+
+Tests mock `ChatXAI` or use the baseline extractor. CI does not need an API key.

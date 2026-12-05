@@ -1,0 +1,58 @@
+[project]
+name = "gtm-lose-deal-bots"
+version = "0.1.0"
+description = "Lose bot and Deal bot for GTM engineering, on LangGraph and xAI Grok."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Eddie Otudor" }]
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "langchain>=1.5.2",
+    "langchain-xai>=1.4.1",
+    "langgraph>=1.2.25",
+    "langsmith>=0.16.8",
+    "pgvector>=0.3",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.6",
+    "slack-bolt>=1.31.0",
+    "sqlalchemy>=2.0",
+    "uvicorn>=0.32",
+]
+
+[project.scripts]
+gtm-generate = "gtm_agents.cli:generate_main"
+gtm-lose = "gtm_agents.cli:lose_main"
+gtm-eval = "gtm_agents.cli:eval_main"
+gtm-deal = "gtm_agents.cli:deal_main"
+gtm-serve = "gtm_agents.cli:serve_main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0",
+    "ruff>=0.14",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["gtm_agents"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["gtm_agents", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["gtm_agents"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,10 @@
+# Local Postgres with pgvector. CI uses SQLite and does not start this.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: gtm
+    ports:
+      - "5432:5432"
