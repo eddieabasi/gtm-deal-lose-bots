@@ -16,6 +16,7 @@ def isolated_env(monkeypatch, tmp_path):
         "SLACK_BOT_TOKEN",
         "SLACK_CHANNEL_ID",
         "HUBSPOT_TOKEN",
+        "HUBSPOT_CLIENT_SECRET",
         "LANGSMITH_API_KEY",
         "XAI_REASONING_EFFORT",
     ):

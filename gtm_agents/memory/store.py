@@ -5,15 +5,19 @@ column and ranks with cosine distance. Both paths store the same rows.
 """
 
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from sqlalchemy import Integer, String, Text, create_engine, select, text
+from sqlalchemy import BigInteger, String, Text, create_engine, func, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 
 from gtm_agents.embeddings import EmbeddingsProvider, cosine
+
+logger = logging.getLogger(__name__)
+_BIGINT_MAX = 2**63 - 1
 
 
 class Base(DeclarativeBase):
@@ -23,9 +27,9 @@ class Base(DeclarativeBase):
 class RiskSignalRow(Base):
     __tablename__ = "risk_signals"
 
-    id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    deal_id: Mapped[str] = mapped_column(String(128), index=True)
-    account: Mapped[str] = mapped_column(String(256))
+    id: Mapped[str] = mapped_column(String(512), primary_key=True)
+    deal_id: Mapped[str] = mapped_column(String(512), index=True)
+    account: Mapped[str] = mapped_column(String(512))
     segment: Mapped[str] = mapped_column(String(64), index=True)
     industry: Mapped[str] = mapped_column(String(64), default="")
     competitor: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -35,7 +39,7 @@ class RiskSignalRow(Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     evidence: Mapped[str] = mapped_column(Text, default="[]")
     risk_signals: Mapped[str] = mapped_column(Text, default="[]")
-    amount: Mapped[int] = mapped_column(Integer, default=0)
+    amount: Mapped[int] = mapped_column(BigInteger, default=0)
     close_date: Mapped[str] = mapped_column(String(32), default="")
     embedding_json: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[str] = mapped_column(String(40))
@@ -114,29 +118,45 @@ class RiskSignalStore:
         now = datetime.now(UTC).isoformat()
         with Session(self.engine) as session:
             for signal, vector in zip(signals, vectors, strict=True):
+                signal_id = _fit(signal["id"], 512)
+                existing = session.get(RiskSignalRow, signal_id)
+                created_at = existing.created_at if existing is not None else now
                 row = RiskSignalRow(
-                    id=signal["id"],
-                    deal_id=signal["deal_id"],
-                    account=signal.get("account") or "",
-                    segment=signal.get("segment") or "",
-                    industry=signal.get("industry") or "",
-                    competitor=signal.get("competitor"),
-                    stage=signal.get("stage"),
-                    primary_reason=signal["primary_reason"],
+                    id=signal_id,
+                    deal_id=_fit(signal["deal_id"], 512),
+                    account=_fit(signal.get("account") or "", 512),
+                    segment=_fit(signal.get("segment") or "", 64),
+                    industry=_fit(signal.get("industry") or "", 64),
+                    competitor=_fit(signal.get("competitor"), 128) or None,
+                    stage=_fit(signal.get("stage"), 64) or None,
+                    primary_reason=_fit(signal["primary_reason"], 64),
                     secondary_reasons=json.dumps(signal.get("secondary_reasons") or []),
                     summary=signal.get("summary") or "",
                     evidence=json.dumps(signal.get("evidence") or []),
                     risk_signals=json.dumps(signal.get("risk_signals") or []),
-                    amount=int(signal.get("amount") or 0),
-                    close_date=signal.get("close_date") or "",
+                    amount=_bounded_amount(signal.get("amount")),
+                    close_date=_fit(signal.get("close_date") or "", 32),
                     embedding_json=json.dumps(vector),
-                    created_at=now,
+                    created_at=created_at,
                 )
                 session.merge(row)
             session.commit()
         if self.engine.dialect.name == "postgresql":
             self._write_vectors(signals, vectors)
         return len(signals)
+
+    def close(self) -> None:
+        try:
+            self.engine.dispose()
+        except Exception:
+            logger.warning("risk-signal store dispose failed", exc_info=True)
+        closer = getattr(self.embeddings, "close", None)
+        if closer is None:
+            return
+        try:
+            closer()
+        except Exception:
+            logger.warning("embeddings client close failed", exc_info=True)
 
     def _write_vectors(self, signals: list[dict], vectors: list[list[float]]) -> None:
         statement = text(
@@ -151,7 +171,8 @@ class RiskSignalStore:
 
     def count(self) -> int:
         with Session(self.engine) as session:
-            return len(session.scalars(select(RiskSignalRow.id)).all())
+            total = session.scalar(select(func.count()).select_from(RiskSignalRow))
+            return int(total or 0)
 
     def query(
         self,
@@ -164,13 +185,18 @@ class RiskSignalStore:
     ) -> list[dict]:
         """Rank stored loss reasons. Segment and competitor boost the score."""
         if self.engine.dialect.name == "postgresql":
-            return self._query_pgvector(
-                text_query=text_query,
-                segment=segment,
-                competitor=competitor,
-                stage=stage,
-                limit=limit,
-            )
+            try:
+                ranked = self._query_pgvector(
+                    text_query=text_query,
+                    segment=segment,
+                    competitor=competitor,
+                    stage=stage,
+                    limit=limit,
+                )
+            except Exception:
+                ranked = []
+            if ranked:
+                return ranked
         return self._query_python(
             text_query=text_query,
             segment=segment,
@@ -182,7 +208,8 @@ class RiskSignalStore:
     def _rows(self) -> list[SimpleNamespace]:
         with Session(self.engine) as session:
             loaded = []
-            for row in session.scalars(select(RiskSignalRow)).all():
+            statement = select(RiskSignalRow).order_by(RiskSignalRow.created_at.desc()).limit(5000)
+            for row in session.scalars(statement).all():
                 loaded.append(
                     SimpleNamespace(
                         id=row.id,
@@ -215,7 +242,9 @@ class RiskSignalStore:
         query_vector = self.embeddings.embed_query(text_query)
         ranked: list[tuple[float, dict]] = []
         for row in self._rows():
-            vector = json.loads(row.embedding_json or "[]")
+            vector = _loads(row.embedding_json, [])
+            if not isinstance(vector, list):
+                vector = []
             score = cosine(query_vector, vector)
             score += _bonuses(row, segment=segment, competitor=competitor, stage=stage)
             ranked.append((score, _public_row(row, score)))
@@ -249,7 +278,9 @@ class RiskSignalStore:
             row = by_id.get(identifier)
             if row is None:
                 continue
-            vector = json.loads(row.embedding_json or "[]")
+            vector = _loads(row.embedding_json, [])
+            if not isinstance(vector, list):
+                vector = []
             score = cosine(query_vector, vector)
             score += _bonuses(row, segment=segment, competitor=competitor, stage=stage)
             ranked.append((score, _public_row(row, score)))
@@ -285,12 +316,34 @@ def _public_row(row, score: float) -> dict:
         "stage": row.stage,
         "primary_reason": row.primary_reason,
         "summary": row.summary,
-        "evidence": json.loads(row.evidence or "[]"),
-        "risk_signals": json.loads(row.risk_signals or "[]"),
+        "evidence": _loads(row.evidence, []),
+        "risk_signals": _loads(row.risk_signals, []),
         "amount": row.amount,
         "close_date": row.close_date,
         "similarity": round(score, 4),
     }
+
+
+def _bounded_amount(value: object) -> int:
+    try:
+        number = int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+    return max(-_BIGINT_MAX, min(_BIGINT_MAX, number))
+
+
+def _fit(value: object, limit: int) -> str:
+    text_value = "" if value is None else str(value)
+    return text_value[:limit]
+
+
+def _loads(value: object, default: object) -> object:
+    if not isinstance(value, str) or not value:
+        return default
+    try:
+        return json.loads(value)
+    except json.JSONDecodeError:
+        return default
 
 
 def _embed_text(signal: dict) -> str:

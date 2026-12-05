@@ -13,6 +13,100 @@ from gtm_agents.slack.delivery import deliver_message
 from gtm_agents.synthetic.generator import generate_deals
 
 
+def test_hubspot_retries_503_and_does_not_hide_auth_errors():
+    calls = {"search": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/search"):
+            calls["search"] += 1
+            if calls["search"] == 1:
+                return httpx.Response(503, text="unavailable")
+            return httpx.Response(200, json={"results": []})
+        if "/associations/" in path:
+            return httpx.Response(401, text="nope")
+        return httpx.Response(200, json={"results": []})
+
+    transport = httpx.MockTransport(handler)
+    client = httpx.Client(transport=transport, base_url="https://api.hubapi.com")
+    crm = HubSpotCRM(token="pat-secret", client=client)
+    crm._retry_delays = (0.0, 0.0)
+    assert crm.list_closed_deals(since="2026-11-29", until="2026-12-05") == []
+    assert calls["search"] == 2
+
+    def auth_fail(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/search"):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "id": "10",
+                            "properties": {
+                                "dealname": "Halcyon Metering",
+                                "amount": "nan",
+                                "dealstage": "closedlost",
+                                "closedate": "2026-12-01T00:00:00.000Z",
+                            },
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(401, text="expired")
+
+    authed = HubSpotCRM(
+        token="pat-secret",
+        client=httpx.Client(
+            transport=httpx.MockTransport(auth_fail), base_url="https://api.hubapi.com"
+        ),
+    )
+    authed._retry_delays = (0.0, 0.0)
+    with pytest.raises(CRMError, match="HTTP 401"):
+        authed.list_closed_deals(since="2026-11-29", until="2026-12-05")
+
+
+def test_webhook_requires_a_v3_signature_when_the_secret_is_set(monkeypatch):
+    import time
+
+    from gtm_agents.crm.hubspot import hubspot_v3_signature
+
+    monkeypatch.setenv("HUBSPOT_CLIENT_SECRET", "topsecret")
+    client = TestClient(create_app())
+    body = json.dumps(
+        [
+            {
+                "objectId": 42,
+                "propertyName": "dealstage",
+                "propertyValue": "closedlost",
+            }
+        ]
+    )
+    uri = "http://testserver/v1/webhooks/hubspot"
+    fresh = str(int(time.time() * 1000))
+    signature = hubspot_v3_signature(
+        secret="topsecret", method="POST", uri=uri, body=body, timestamp=fresh
+    )
+    headers = {
+        "content-type": "application/json",
+        "x-hubspot-request-timestamp": fresh,
+        "x-hubspot-signature-v3": signature,
+    }
+    assert client.post("/v1/webhooks/hubspot", content=body, headers=headers).status_code == 200
+    bad = dict(headers)
+    bad["x-hubspot-signature-v3"] = "not-the-signature"
+    assert client.post("/v1/webhooks/hubspot", content=body, headers=bad).status_code == 401
+    stale = str(int(time.time() * 1000) - 10 * 60 * 1000)
+    stale_headers = {
+        "content-type": "application/json",
+        "x-hubspot-request-timestamp": stale,
+        "x-hubspot-signature-v3": hubspot_v3_signature(
+            secret="topsecret", method="POST", uri=uri, body=body, timestamp=stale
+        ),
+    }
+    stale_response = client.post("/v1/webhooks/hubspot", content=body, headers=stale_headers)
+    assert stale_response.status_code == 401
+
+
 def test_search_payload_ors_won_and_lost_stages():
     payload = build_closed_search_payload(
         won_stages=["closedwon"],
@@ -234,3 +328,21 @@ def test_api_health_webhook_and_runs(isolated_env):
         json={"deals": deals, "database_url": "postgresql+psycopg://db/gtm"},
     )
     assert refused.status_code == 400
+    escaped = client.post(
+        "/v1/lose-bot/runs",
+        json={"input_path": "../../etc/passwd", "database_url": isolated_env},
+    )
+    assert escaped.status_code == 400
+    retarget = client.post(
+        "/v1/lose-bot/runs",
+        json={"deals": deals[:1], "database_url": "sqlite:////tmp/evil.db"},
+    )
+    assert retarget.status_code == 400
+    invalid = client.post("/v1/lose-bot/runs", json={"deals": [{"id": "bad"}]})
+    assert invalid.status_code == 400
+    wide = client.post(
+        "/v1/lose-bot/runs",
+        json={"deals": deals, "window_days": 0, "database_url": isolated_env},
+    )
+    assert wide.status_code == 422
+    assert client.get("/ready").status_code == 200

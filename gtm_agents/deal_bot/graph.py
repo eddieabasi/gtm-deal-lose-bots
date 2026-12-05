@@ -67,14 +67,23 @@ def retrieve_risk_signals(state: DealBotState) -> dict:
         return {"retrieved_signals": [], "status": "stub"}
     settings = get_settings()
     url = state.get("database_url") or settings.database_url
-    store = RiskSignalStore(url, build_embeddings(settings))
-    signals = store.query(
-        text_query=_query_text(deal),
-        segment=deal.get("segment"),
-        competitor=deal.get("competitor"),
-        stage=deal.get("stage_lost") or deal.get("stage"),
-        limit=5,
-    )
+    store: RiskSignalStore | None = None
+    try:
+        store = RiskSignalStore(url, build_embeddings(settings))
+        signals = store.query(
+            text_query=_query_text(deal),
+            segment=deal.get("segment"),
+            competitor=deal.get("competitor"),
+            stage=deal.get("stage_lost") or deal.get("stage"),
+            limit=5,
+        )
+    except Exception:
+        errors = list(state.get("errors") or [])
+        errors.append("risk-signal store unavailable")
+        return {"retrieved_signals": [], "status": "stub", "errors": errors}
+    finally:
+        if store is not None:
+            store.close()
     return {"retrieved_signals": signals, "status": "stub"}
 
 

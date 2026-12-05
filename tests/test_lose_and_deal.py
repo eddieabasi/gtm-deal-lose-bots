@@ -180,6 +180,21 @@ def test_chat_model_uses_the_configured_id(monkeypatch):
     assert captured["extra_body"] == {"reasoning_effort": "low"}
 
 
+def test_deal_bot_reports_a_store_outage(monkeypatch, isolated_env):
+    import gtm_agents.deal_bot.graph as deal_graph_module
+
+    class Boom:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("down")
+
+    monkeypatch.setattr(deal_graph_module, "RiskSignalStore", Boom)
+    deal = next(item for item in generate_deals() if item.id == "deal_open_price")
+    result = run_deal_bot(deal, database_url=isolated_env)
+    assert result["retrieved_signals"] == []
+    assert result["risk_score"] is None
+    assert result["errors"] == ["risk-signal store unavailable"]
+
+
 def test_deal_bot_stub_reads_loss_signals(isolated_env):
     deals = generate_deals()
     run_lose_bot(deals, as_of="2026-12-05", database_url=isolated_env, emit_stdout=False)
@@ -197,6 +212,192 @@ def test_deal_bot_stub_reads_loss_signals(isolated_env):
     reasons = [row["primary_reason"] for row in result["retrieved_signals"]]
     assert "price" in reasons
     assert any("week-2: score_deal_risk" in line for line in result["stub_log"])
+
+
+def test_close_timestamps_on_the_last_day_stay_in_the_window(isolated_env):
+    base = next(deal for deal in generate_deals() if deal.outcome == "lost")
+    inside = base.model_copy(update={"id": "edge", "close_date": "2026-12-05T23:59:59.000Z"})
+    outside = base.model_copy(update={"id": "next-day", "close_date": "2026-12-06T00:00:00Z"})
+    blank = base.model_copy(update={"id": "blank", "close_date": "not-a-date"})
+    result = run_lose_bot(
+        [inside, outside, blank],
+        as_of="2026-12-05",
+        window_days=1,
+        database_url=isolated_env,
+        emit_stdout=False,
+    )
+    assert result["clusters"]["lost"] == 1
+    assert result["period"] == {"start": "2026-12-05", "end": "2026-12-05"}
+
+
+def test_a_bad_window_still_composes_a_digest(isolated_env):
+    result = run_lose_bot(
+        generate_deals()[:1],
+        as_of="yesterday",
+        database_url=isolated_env,
+        emit_stdout=False,
+    )
+    assert result["clusters"]["closed"] == 0
+    assert result["digest_text"]
+    assert any("as_of" in error for error in result["errors"])
+
+
+def test_one_invalid_deal_does_not_drop_the_week():
+    from gtm_agents.lose_bot.graph import extract_reasons
+
+    good = next(deal for deal in generate_deals() if deal.outcome == "lost")
+    out = extract_reasons(
+        {"deals": [good.model_dump(mode="json"), {"id": "bad"}, "nope"], "errors": []},
+        {},
+    )
+    assert len(out["extractions"]) == 1
+    assert any("skipped invalid deal bad" in error for error in out["errors"])
+    assert any("not an object" in error for error in out["errors"])
+
+
+def test_store_outage_still_composes_the_digest(monkeypatch, isolated_env):
+    import gtm_agents.lose_bot.graph as lose_graph_module
+
+    class Boom:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("sqlite:////secret.db is down")
+
+    monkeypatch.setattr(lose_graph_module, "RiskSignalStore", Boom)
+    result = run_lose_bot(
+        generate_deals(),
+        as_of="2026-12-05",
+        database_url=isolated_env,
+        emit_stdout=False,
+    )
+    assert result["signals_written"] == 0
+    assert "Weekly win-loss digest" in result["digest_text"]
+    assert result["errors"] == ["risk-signal store failed (RuntimeError)"]
+
+
+def test_disabled_adapter_does_not_pause_for_approval(monkeypatch, isolated_env):
+    monkeypatch.setenv("CRM_WRITEBACK_ENABLED", "true")
+    deals = generate_deals()
+    crm = MemoryCRM(deals, writes_enabled=False)
+    result = run_lose_bot(
+        deals,
+        as_of="2026-12-05",
+        writeback_enabled=True,
+        crm=crm,
+        database_url=isolated_env,
+        emit_stdout=False,
+    )
+    assert result["writeback_status"] == "error"
+    assert result["interrupts"] == []
+    assert crm.updates == []
+    assert any("writes disabled" in error for error in result["errors"])
+
+
+def test_a_failed_deal_write_does_not_abort_the_rest(monkeypatch, isolated_env):
+    monkeypatch.setenv("CRM_WRITEBACK_ENABLED", "true")
+    deals = generate_deals()
+
+    class Flaky(MemoryCRM):
+        def update_deal_properties(self, deal_id, properties):
+            if self.updates:
+                raise RuntimeError("portal down")
+            super().update_deal_properties(deal_id, properties)
+
+    crm = Flaky(deals, writes_enabled=True)
+    compiled = build_lose_graph(checkpointer=InMemorySaver())
+    paused = run_lose_bot(
+        deals,
+        as_of="2026-12-05",
+        writeback_enabled=True,
+        crm=crm,
+        graph=compiled,
+        database_url=isolated_env,
+        emit_stdout=False,
+    )
+    written = resume_lose_bot(
+        graph=compiled,
+        thread_id=paused["thread_id"],
+        approved=True,
+        crm=crm,
+    )
+    assert written["writeback_status"] == "partial"
+    assert len(crm.updates) == 1
+    assert any("write failed (RuntimeError)" in error for error in written["errors"])
+    assert all("portal" not in error for error in written["errors"])
+
+
+def test_server_dry_run_cannot_be_overridden(monkeypatch):
+    captured = {}
+
+    def fake_deliver(payload, settings, *, emit_stdout, dry_run, digest_text):
+        captured["dry_run"] = dry_run
+        return {"ok": True, "dry_run": dry_run, "channel": None, "ts": None}
+
+    import gtm_agents.lose_bot.graph as lose_graph_module
+
+    monkeypatch.setattr(lose_graph_module, "deliver_message", fake_deliver)
+    from gtm_agents.lose_bot.cluster import cluster_extractions
+    from gtm_agents.lose_bot.graph import deliver
+    from gtm_agents.slack.blocks import build_digest
+
+    readable, fallback, blocks = build_digest(
+        cluster_extractions([]),
+        period_start="2026-12-05",
+        period_end="2026-12-05",
+        run_id="run",
+    )
+    deliver(
+        {
+            "dry_run": False,
+            "slack_blocks": blocks,
+            "slack_text": fallback,
+            "digest_text": readable,
+            "run_id": "run",
+            "extractor_name": "heuristic",
+            "signals_written": 0,
+            "writeback_enabled": False,
+            "emit_stdout": False,
+        }
+    )
+    assert captured["dry_run"] is True
+
+
+def test_rerun_keeps_created_at_and_bad_embeddings_still_rank(isolated_env):
+    from sqlalchemy.orm import Session
+
+    from gtm_agents.memory.store import RiskSignalRow
+
+    store = RiskSignalStore(isolated_env, build_embeddings(get_settings()))
+    signal = {
+        "id": "deal_edge:price",
+        "deal_id": "deal_edge",
+        "account": "Cinderwheel Robotics",
+        "segment": "mid_market",
+        "industry": "manufacturing",
+        "competitor": "Aperture",
+        "stage": "negotiation",
+        "primary_reason": "price",
+        "summary": "too expensive",
+        "evidence": ["too expensive"],
+        "risk_signals": ["price objection"],
+        "amount": 2**80,
+        "close_date": "2026-12-05T23:59:59.000Z",
+    }
+    store.upsert([signal])
+    with Session(store.engine) as session:
+        created = session.get(RiskSignalRow, signal["id"]).created_at
+        stored_amount = session.get(RiskSignalRow, signal["id"]).amount
+    store.upsert([{**signal, "summary": "still too expensive"}])
+    with Session(store.engine) as session:
+        row = session.get(RiskSignalRow, signal["id"])
+        assert row.created_at == created
+        assert row.summary == "still too expensive"
+        assert stored_amount == 2**63 - 1
+        row.embedding_json = "{not-json"
+        session.commit()
+    found = store.query(text_query="too expensive", segment="mid_market", limit=5)
+    assert found[0]["id"] == signal["id"]
+    assert found[0]["similarity"] > 0
+    store.close()
 
 
 def test_pgvector_sql_is_explicit():

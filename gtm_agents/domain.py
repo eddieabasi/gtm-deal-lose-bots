@@ -3,9 +3,25 @@
 Every company and person name that flows through the synthetic generator is fictional.
 """
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+
+def parse_day(value: object) -> date | None:
+    """Calendar day from an ISO date or datetime. Unparseable values are skipped."""
+    if not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    day = raw.split("T", 1)[0].split(" ", 1)[0]
+    try:
+        return date.fromisoformat(day)
+    except ValueError:
+        return None
+
 
 LOSS_REASONS = (
     "price",

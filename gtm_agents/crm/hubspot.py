@@ -5,7 +5,12 @@ Property names for segment, industry, competitor, and the stage lost are configu
 because those are portal-specific custom properties.
 """
 
+import base64
+import hashlib
+import hmac
+import math
 import re
+import time
 from typing import Any
 
 import httpx
@@ -28,9 +33,50 @@ def _amount(value: str | None) -> int:
     if not value:
         return 0
     try:
-        return int(round(float(value)))
+        number = float(value)
     except ValueError:
         return 0
+    if not math.isfinite(number):
+        return 0
+    return int(round(number))
+
+
+SIGNATURE_SKEW_MS = 5 * 60 * 1000
+
+
+def hubspot_v3_signature(*, secret: str, method: str, uri: str, body: str, timestamp: str) -> str:
+    """HubSpot v3 signature: base64 HMAC-SHA256 of method + URI + body + timestamp."""
+    raw = f"{method.upper()}{uri}{body}{timestamp}"
+    digest = hmac.new(secret.encode(), raw.encode(), hashlib.sha256).digest()
+    return base64.b64encode(digest).decode()
+
+
+def hubspot_signature_is_valid(
+    *,
+    secret: str,
+    method: str,
+    uri: str,
+    body: str,
+    timestamp: str,
+    signature: str,
+    now_ms: int | None = None,
+) -> bool:
+    """True when the v3 signature matches and the timestamp is within five minutes."""
+    if not timestamp or not signature:
+        return False
+    try:
+        sent = int(timestamp)
+    except ValueError:
+        return False
+    now = int(time.time() * 1000) if now_ms is None else now_ms
+    if abs(now - sent) > SIGNATURE_SKEW_MS:
+        return False
+    expected = hubspot_v3_signature(
+        secret=secret, method=method, uri=uri, body=body, timestamp=timestamp
+    )
+    if len(expected) != len(signature):
+        return False
+    return hmac.compare_digest(expected, signature)
 
 
 def _date_only(value: str | None) -> str:
@@ -110,13 +156,23 @@ class HubSpotCRM:
             timeout=20.0,
         )
         self._owns_client = client is None
+        self._retry_delays = (0.0, 0.25, 0.5)
 
     def close(self) -> None:
         if self._owns_client:
             self._client.close()
 
     def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
-        response = self._client.request(method, url, **kwargs)
+        retryable = {429, 502, 503, 504}
+        response: httpx.Response | None = None
+        for attempt, delay in enumerate(self._retry_delays):
+            if delay:
+                time.sleep(delay)
+            response = self._client.request(method, url, **kwargs)
+            if response.status_code in retryable and attempt < len(self._retry_delays) - 1:
+                continue
+            break
+        assert response is not None
         if response.status_code >= 400:
             body = _redact(response.text[:300], self._token)
             raise CRMError(
@@ -141,8 +197,13 @@ class HubSpotCRM:
         self, *, since: str | None = None, until: str | None = None
     ) -> list[Deal]:
         after: str | None = None
+        seen_cursors: set[str] = set()
         raw_deals: list[dict[str, Any]] = []
         for _page in range(10):
+            if after is not None:
+                if after in seen_cursors:
+                    break
+                seen_cursors.add(after)
             payload = build_closed_search_payload(
                 won_stages=self._won,
                 lost_stages=self._lost,
@@ -248,8 +309,11 @@ class HubSpotCRM:
             body = self._request(
                 "GET", f"/crm/v4/objects/deals/{deal_id}/associations/{object_type}"
             ).json()
-        except CRMError:
-            return []
+        except CRMError as exc:
+            # A missing association type is empty. Auth and server errors are not.
+            if "HTTP 404" in str(exc):
+                return []
+            raise
         ids = []
         for row in body.get("results") or []:
             identifier = row.get("toObjectId", row.get("id"))

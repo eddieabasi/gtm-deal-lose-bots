@@ -73,8 +73,9 @@ The API serves a health check, a HubSpot webhook acknowledgement, and manual run
 uv run gtm-serve
 ```
 
-- `GET /health`
-- `POST /v1/webhooks/hubspot` validates a closed-lost property change and does not write back
+- `GET /health` is a liveness check and does not touch the database
+- `GET /ready` opens the risk-signal store and returns 503 when it cannot
+- `POST /v1/webhooks/hubspot` validates a closed-lost property change and does not write back. Set `HUBSPOT_CLIENT_SECRET` before exposing it; without that secret the route accepts unsigned JSON
 - `POST /v1/lose-bot/runs` runs the Lose bot in dry-run mode
 - `POST /v1/lose-bot/resume` resumes a paused CRM write when write-back is enabled
 - `POST /v1/deal-bot/runs` runs the Deal bot stub
@@ -103,9 +104,13 @@ Vectors are 64-dimensional by default so the pgvector column width stays stable.
 
 ## CRM writes and Slack
 
-CRM writes are off unless `CRM_WRITEBACK_ENABLED=true`. When a run is allowed to write, `crm_writeback` calls LangGraph `interrupt()` with the proposed properties and does not call the adapter until a resume payload sets `approved` to true. The adapter raises if writes are still disabled. Pausing is in-process (`InMemorySaver`); a restart drops a paused write.
+CRM writes are off unless `CRM_WRITEBACK_ENABLED=true`. When a run is allowed to write, `crm_writeback` calls LangGraph `interrupt()` with the proposed properties and does not call the adapter until a resume payload sets `approved` to true. The flag is checked again after approval, so it has to stay on until the resume. A deal that fails to write is recorded and the rest continue; the run status is `written`, `partial`, or `error`. Pausing is in-process (`InMemorySaver`); a restart drops a paused write.
 
-Slack delivery uses Slack Bolt. Dry-run is the default and prints Block Kit to stdout. Posting requires `SLACK_DRY_RUN=false`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`, and `uv run gtm-lose --no-dry-run`. Point that at a test workspace or a private channel.
+Slack delivery uses Slack Bolt. Dry-run is the default and prints Block Kit to stdout. `SLACK_DRY_RUN=true` stays in force even if graph state asks to post. Posting requires `SLACK_DRY_RUN=false`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`, and `uv run gtm-lose --no-dry-run`. Point that at a test workspace or a private channel.
+
+## Production guards
+
+The HTTP API rejects `input_path` values that leave the working directory, rejects a request `database_url` that is not the server's own `DATABASE_URL`, and caps a run at 500 deals. A deal that fails validation or extraction is skipped and named on the run. Close dates are compared as calendar days, so a timestamp on the last day of the window still counts. If the risk-signal store errors, the digest is still composed and the run records `signals_written: 0`. HubSpot association lookups treat only HTTP 404 as an empty list. Transient HubSpot 429, 502, 503, and 504 responses are retried. Do not expose `/v1/webhooks/hubspot` without `HUBSPOT_CLIENT_SECRET`.
 
 ## Tracing and evals
 

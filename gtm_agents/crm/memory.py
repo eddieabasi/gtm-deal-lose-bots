@@ -1,6 +1,6 @@
 """In-memory CRM backed by synthetic deals or any other Deal list."""
 
-from gtm_agents.domain import Deal
+from gtm_agents.domain import Deal, parse_day
 from gtm_agents.errors import CRMWriteDisabled
 
 
@@ -21,9 +21,18 @@ class MemoryCRM:
         for deal in self._deals.values():
             if deal.outcome not in {"won", "lost"}:
                 continue
-            if since and deal.close_date < since:
+            closed = parse_day(deal.close_date)
+            if closed is None:
                 continue
-            if until and deal.close_date > until:
+            start = parse_day(since) if since else None
+            end = parse_day(until) if until else None
+            if since and start is None:
+                continue
+            if until and end is None:
+                continue
+            if start is not None and closed < start:
+                continue
+            if end is not None and closed > end:
                 continue
             selected.append(deal)
         return sorted(selected, key=lambda deal: (deal.close_date, deal.id))

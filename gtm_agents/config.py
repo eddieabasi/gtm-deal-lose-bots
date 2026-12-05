@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     slack_dry_run: bool = True
 
     hubspot_token: str | None = None
+    hubspot_client_secret: str | None = None
     hubspot_base_url: str = "https://api.hubapi.com"
     hubspot_closed_won_stages: str = "closedwon"
     hubspot_closed_lost_stages: str = "closedlost"
@@ -76,6 +77,7 @@ class Settings(BaseSettings):
         "slack_bot_token",
         "slack_channel_id",
         "hubspot_token",
+        "hubspot_client_secret",
         "langsmith_api_key",
         mode="before",
     )
