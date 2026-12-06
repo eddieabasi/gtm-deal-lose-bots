@@ -1,8 +1,7 @@
 """Typed state for the Deal bot.
 
-Week 2 fills risk_score, stalled, meddicc_gaps, missing_stakeholders, and
-next_best_action. This week those fields stay empty so a stub cannot be mistaken
-for a score.
+risk_score is a similarity index against stored losses. stalled, meddicc_gaps,
+missing_stakeholders, and next_best_action come from the rules in review.py.
 """
 
 import operator
@@ -38,6 +37,8 @@ class DealBotState(TypedDict, total=False):
     deal_id: str
     deal: dict | None
     database_url: str
+    as_of: str
+    stall_days: int
     retrieved_signals: list[dict]
     risk_score: float | None
     risk_drivers: list[str]

@@ -4,9 +4,12 @@ from uuid import uuid4
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
+from pydantic import ValidationError
 
 from gtm_agents.config import Settings, get_settings
 from gtm_agents.domain import Deal
+from gtm_agents.slack.blocks import build_writeback_approval
+from gtm_agents.slack.delivery import deliver_message
 from gtm_agents.tracing import apply_tracing
 
 
@@ -56,13 +59,48 @@ def run_lose_bot(
         }
     }
     result = graph.invoke(initial, config)
-    return _public_result(result, thread_id=run_id)
+    public = _public_result(result, thread_id=run_id)
+    _attach_approval(public, settings, dry_run=dry_run, emit_stdout=emit_stdout)
+    return public
+
+
+def deals_from_thread(graph, thread_id: str) -> list[Deal]:
+    """Deals still on a paused thread. Used when the process that paused has exited."""
+    snapshot = graph.get_state({"configurable": {"thread_id": thread_id}})
+    values = getattr(snapshot, "values", None) or {}
+    loaded: list[Deal] = []
+    for item in values.get("deals") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            loaded.append(Deal.model_validate(item))
+        except ValidationError:
+            continue
+    return loaded
 
 
 def resume_lose_bot(*, graph, thread_id: str, approved: bool, crm=None) -> dict:
     config = {"configurable": {"thread_id": thread_id, "crm": crm}}
     result = graph.invoke(Command(resume={"approved": approved}), config)
     return _public_result(result, thread_id=thread_id)
+
+
+def _attach_approval(public: dict, settings: Settings, *, dry_run: bool, emit_stdout: bool) -> None:
+    interrupts = public.get("interrupts") or []
+    if not interrupts:
+        return
+    proposal = interrupts[0].get("value") or {}
+    text, blocks = build_writeback_approval(public["thread_id"], proposal)
+    public["approval"] = {"text": text, "blocks": blocks}
+    if not emit_stdout:
+        return
+    deliver_message(
+        {"text": text, "blocks": blocks},
+        settings,
+        emit_stdout=True,
+        dry_run=dry_run or settings.slack_dry_run,
+        digest_text="",
+    )
 
 
 def _interrupts(result: dict) -> list[dict]:

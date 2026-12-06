@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/gtm.db"
 
     slack_bot_token: str | None = None
+    slack_app_token: str | None = None
     slack_channel_id: str | None = None
     slack_dry_run: bool = True
 
@@ -63,6 +64,9 @@ class Settings(BaseSettings):
     hubspot_stage_lost_property: str = "stage_lost"
 
     crm_writeback_enabled: bool = False
+    deal_stall_days: int = 14
+    # Empty keeps the in-process saver. A path keeps a paused write across restarts.
+    checkpoint_path: str | None = None
 
     langsmith_api_key: str | None = None
     langsmith_tracing: bool = False
@@ -75,10 +79,12 @@ class Settings(BaseSettings):
         "xai_reasoning_effort",
         "openai_api_key",
         "slack_bot_token",
+        "slack_app_token",
         "slack_channel_id",
         "hubspot_token",
         "hubspot_client_secret",
         "langsmith_api_key",
+        "checkpoint_path",
         mode="before",
     )
     @classmethod

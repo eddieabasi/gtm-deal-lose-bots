@@ -225,6 +225,10 @@ def _open_deals(as_of: date) -> list[Deal]:
             competitor=spec["competitor"],
         )
         deal_id = spec["id"]
+        # Brightparcel has gone quiet. The other open deals were touched on as_of.
+        occurred_at = as_of.isoformat()
+        if spec["id"] == "deal_open_dark":
+            occurred_at = (as_of - timedelta(days=21)).isoformat()
         deals.append(
             Deal(
                 id=deal_id,
@@ -244,7 +248,7 @@ def _open_deals(as_of: date) -> list[Deal]:
                     owner=OWNERS[0],
                     account=spec["account"],
                     evidence=evidence,
-                    occurred_at=as_of.isoformat(),
+                    occurred_at=occurred_at,
                     subject="Live deal check-in",
                 ),
                 source="synthetic",

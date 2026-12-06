@@ -10,6 +10,7 @@ def run_deal_bot(
     deal: Deal,
     *,
     database_url: str | None = None,
+    as_of: str | None = None,
     crm=None,
     graph=None,
 ) -> dict:
@@ -21,6 +22,8 @@ def run_deal_bot(
         "deal_id": deal.id,
         "deal": deal.model_dump(mode="json"),
         "database_url": database_url or settings.database_url,
+        "as_of": as_of or settings.sample_as_of,
+        "stall_days": settings.deal_stall_days,
         "errors": [],
     }
     result = graph.invoke(state, {"configurable": {"thread_id": deal.id, "crm": crm}})

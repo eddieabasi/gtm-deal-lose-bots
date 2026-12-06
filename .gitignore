@@ -8,5 +8,6 @@ dist/
 *.egg-info/
 data/synthetic/
 data/*.db
+data/checkpoints.sqlite
 *.db
 .python-version

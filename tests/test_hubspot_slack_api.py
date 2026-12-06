@@ -319,8 +319,9 @@ def test_api_health_webhook_and_runs(isolated_env):
         json={"deal": opened, "database_url": isolated_env},
     )
     assert deal.status_code == 200
-    assert deal.json()["status"] == "stub"
-    assert deal.json()["risk_score"] is None
+    assert deal.json()["status"] == "reviewed"
+    assert deal.json()["risk_score"] is not None
+    assert "probability" in deal.json()["slack"]["text"]
     assert "price" in [row["primary_reason"] for row in deal.json()["retrieved_signals"]]
 
     refused = client.post(
