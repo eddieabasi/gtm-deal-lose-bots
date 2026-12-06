@@ -13,6 +13,7 @@ def isolated_env(monkeypatch, tmp_path):
     for name in (
         "XAI_API_KEY",
         "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
         "SLACK_BOT_TOKEN",
         "SLACK_APP_TOKEN",
         "SLACK_CHANNEL_ID",
@@ -22,5 +23,6 @@ def isolated_env(monkeypatch, tmp_path):
         "LANGSMITH_API_KEY",
         "XAI_REASONING_EFFORT",
     ):
-        monkeypatch.delenv(name, raising=False)
+        # An empty value wins over .env, so a developer's token cannot leak into tests.
+        monkeypatch.setenv(name, "")
     return database

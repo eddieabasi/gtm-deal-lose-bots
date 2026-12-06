@@ -18,11 +18,12 @@ from gtm_agents.checkpoints import Checkpoint
 from gtm_agents.config import get_settings
 from gtm_agents.crm.hubspot import hubspot_signature_is_valid
 from gtm_agents.crm.memory import MemoryCRM
+from gtm_agents.crm.select import crm_backend, open_crm
 from gtm_agents.deal_bot.graph import build_deal_graph
 from gtm_agents.deal_bot.service import run_deal_bot
 from gtm_agents.domain import Deal
 from gtm_agents.embeddings import HashEmbeddings
-from gtm_agents.lose_bot.graph import build_lose_graph
+from gtm_agents.lose_bot.graph import build_lose_graph, window_bounds
 from gtm_agents.lose_bot.service import deals_from_thread, resume_lose_bot, run_lose_bot
 from gtm_agents.memory.store import RiskSignalStore
 from gtm_agents.synthetic.generator import load_deals
@@ -242,8 +243,13 @@ def create_app() -> FastAPI:
     @app.post("/v1/lose-bot/runs")
     def run_lose(body: LoseRunRequest, request: Request) -> dict:
         settings = get_settings()
-        deals = _load_request_deals(body.deals, body.input_path)
-        crm = MemoryCRM(deals, writes_enabled=settings.crm_writeback_enabled)
+        if body.deals is None and not body.input_path and crm_backend(settings) == "hubspot":
+            crm = open_crm(settings, source="hubspot")
+            start, end = window_bounds(body.as_of, body.window_days)
+            deals = crm.list_closed_deals(since=start.isoformat(), until=end.isoformat())
+        else:
+            deals = _load_request_deals(body.deals, body.input_path)
+            crm = MemoryCRM(deals, writes_enabled=settings.crm_writeback_enabled)
         with request.app.state.lock:
             outcome = run_lose_bot(
                 deals,
@@ -267,7 +273,9 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=409, detail="CRM write-back is disabled.")
         with request.app.state.lock:
             crm = request.app.state.pending.get(body.thread_id)
-            if crm is None:
+            if crm is None and settings.hubspot_token:
+                crm = open_crm(settings, source="hubspot")
+            elif crm is None:
                 recovered = deals_from_thread(request.app.state.lose_graph, body.thread_id)
                 if not recovered:
                     raise HTTPException(status_code=404, detail="No paused run for that thread.")

@@ -4,7 +4,13 @@ import httpx
 import pytest
 
 from gtm_agents.config import CHEAPER_MODEL, DEFAULT_MODEL, Settings
-from gtm_agents.embeddings import HashEmbeddings, OpenAIEmbeddings, build_embeddings, cosine
+from gtm_agents.embeddings import (
+    GeminiEmbeddings,
+    HashEmbeddings,
+    OpenAIEmbeddings,
+    build_embeddings,
+    cosine,
+)
 from gtm_agents.errors import ConfigurationError
 
 
@@ -79,3 +85,55 @@ def test_unknown_embedding_provider_is_rejected():
     assert isinstance(build_embeddings(settings), HashEmbeddings)
     with pytest.raises(ConfigurationError):
         build_embeddings(Settings(embedding_provider="openai"))
+    with pytest.raises(ConfigurationError, match="GEMINI_API_KEY"):
+        build_embeddings(Settings(embedding_provider="gemini", embedding_dimensions=768))
+
+
+def test_gemini_embeddings_use_task_prefixes_and_hide_the_key():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["header"] = request.headers["x-goog-api-key"]
+        seen["path"] = request.url.path
+        body = request.read()
+        seen["body"] = body
+        assert b"secret-key" not in request.url.raw_path
+        count = body.count(b'"text"')
+        values = [{"values": [0.0, 3.0]}, {"values": [3.0, 0.0]}][:count]
+        return httpx.Response(200, json={"embeddings": values})
+
+    client = httpx.Client(
+        base_url="https://generativelanguage.googleapis.com/v1beta",
+        transport=httpx.MockTransport(handler),
+    )
+    embedder = GeminiEmbeddings(api_key="secret-key", dimensions=2, client=client)
+    vectors = embedder.embed_documents(["price objection", "renewal"])
+    document_body = seen["body"]
+    query = embedder.embed_query("too expensive")
+    assert vectors[0] == [0.0, 1.0]
+    assert query == [0.0, 1.0]
+    assert seen["header"] == "secret-key"
+    assert seen["path"].endswith(":batchEmbedContents")
+    assert b"title: none | text: price objection" in document_body
+    assert b"task: search result | query: too expensive" in seen["body"]
+    assert b"output_dimensionality" in document_body
+
+    failing = httpx.Client(
+        base_url="https://generativelanguage.googleapis.com/v1beta",
+        transport=httpx.MockTransport(lambda request: httpx.Response(401, text="bad secret-key")),
+    )
+    denied = GeminiEmbeddings(api_key="secret-key", dimensions=2, client=failing)
+    with pytest.raises(ConfigurationError, match="redacted") as caught:
+        denied.embed_query("price")
+    assert "secret-key" not in str(caught.value)
+
+
+def test_gemini_rejects_the_hash_vector_size():
+    with pytest.raises(ConfigurationError, match="768"):
+        build_embeddings(
+            Settings(
+                embedding_provider="gemini",
+                embedding_dimensions=64,
+                gemini_api_key="secret-key",
+            )
+        )

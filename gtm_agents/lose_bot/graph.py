@@ -181,15 +181,18 @@ def _proposal(state: LoseBotState) -> dict:
     for item in state.get("extractions") or []:
         if item.get("outcome") != "lost" or not item.get("primary_reason"):
             continue
+        summary = (item.get("summary") or "")[:500]
         updates.append(
             {
                 "deal_id": item["deal_id"],
                 "properties": {
                     "loss_reason_primary": str(item["primary_reason"]),
                     "loss_competitor": item.get("competitor") or "",
-                    "loss_summary": (item.get("summary") or "")[:500],
+                    "loss_summary": summary,
                     "loss_stage": item.get("stage") or "",
                     "loss_segment": item.get("segment") or "",
+                    # The deal card shows this property, not the custom loss_* fields.
+                    "closed_lost_reason": summary or str(item["primary_reason"]),
                 },
             }
         )

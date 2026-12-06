@@ -120,7 +120,9 @@ def test_writeback_interrupts_until_a_human_approves(monkeypatch, isolated_env):
     )
     assert written["writeback_status"] == "written"
     assert len(crm.updates) == 17
-    assert crm.updates[0][1]["loss_reason_primary"]
+    written_props = crm.updates[0][1]
+    assert written_props["loss_reason_primary"]
+    assert written_props["closed_lost_reason"] == written_props["loss_summary"]
 
 
 def test_llm_extractor_is_mocked_and_hides_labels():

@@ -99,6 +99,7 @@ xAI's chat catalog does not list a standalone embeddings model that returns vect
 
 - `EMBEDDING_PROVIDER=hash` (default) is a local hashing embedder. No key.
 - `EMBEDDING_PROVIDER=openai` calls the OpenAI embeddings API with `OPENAI_API_KEY`.
+- `EMBEDDING_PROVIDER=gemini` calls `gemini-embedding-2` with `GEMINI_API_KEY`. Set `EMBEDDING_DIMENSIONS=768`. Google accepts 128 to 3072. Stored vectors from the hash embedder are a different size, so the next lose run writes new ones.
 
 Vectors are 64-dimensional by default so the pgvector column width stays stable. SQLite stores the same vectors as JSON and ranks them in process. `docker-compose.yml` starts Postgres with pgvector for a local `DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/gtm`. CI uses SQLite.
 
@@ -106,7 +107,7 @@ Vectors are 64-dimensional by default so the pgvector column width stays stable.
 
 CRM writes are off unless `CRM_WRITEBACK_ENABLED=true`. When a run is allowed to write, `crm_writeback` calls LangGraph `interrupt()` with the proposed properties and does not call the adapter until a resume payload sets `approved` to true. The flag is checked again after approval, so it has to stay on until the resume. A deal that fails to write is recorded and the rest continue; the run status is `written`, `partial`, or `error`. With write-back enabled, the CLI stores the pause in `data/checkpoints.sqlite` (or `CHECKPOINT_PATH`). Resume with `uv run gtm-lose --resume THREAD --approve` or `--reject`. Leave the path unset and the API keeps the pause in memory.
 
-Slack delivery uses Slack Bolt. Dry-run is the default and prints Block Kit to stdout, including Approve / Reject buttons when a write is paused. `SLACK_DRY_RUN=true` stays in force even if graph state asks to post. Posting from the CLI requires `SLACK_DRY_RUN=false`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`, and `uv run gtm-lose --no-dry-run`.
+Slack delivery uses Slack Bolt. Message layout is the template in `docs/slack-messages.md`: header, scoreboard, one section per idea, quotes, then a context footer. Dry-run is the default and prints Block Kit to stdout, including Approve / Reject buttons when a write is paused. `SLACK_DRY_RUN=true` stays in force even if graph state asks to post. Posting from the CLI requires `SLACK_DRY_RUN=false`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`, and `uv run gtm-lose --no-dry-run`.
 
 To talk to the bot in a workspace, create a Slack app from `slack/manifest.json` (Socket Mode, `chat:write`, `commands`). Then, in the app settings, create an app-level token with the `connections:write` scope. Install the app, invite it to a channel, and put `SLACK_BOT_TOKEN` (`xoxb-`) and `SLACK_APP_TOKEN` (`xapp-`) in the environment. `CHECKPOINT_PATH` must be set so a button can resume the write.
 

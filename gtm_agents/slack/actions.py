@@ -6,7 +6,7 @@ the run was started with. This module does not open a socket.
 
 from gtm_agents.checkpoints import Checkpoint
 from gtm_agents.config import Settings, get_settings
-from gtm_agents.crm.memory import MemoryCRM
+from gtm_agents.crm.select import open_crm
 from gtm_agents.domain import Deal
 from gtm_agents.lose_bot.graph import build_lose_graph
 from gtm_agents.lose_bot.service import deals_from_thread, resume_lose_bot
@@ -48,7 +48,7 @@ def resume_paused_write(
         adapter = crm
         if adapter is None:
             loaded = deals or deals_from_thread(graph, thread_id)
-            adapter = MemoryCRM(loaded, writes_enabled=settings.crm_writeback_enabled)
+            adapter = open_crm(settings, loaded)
         return resume_lose_bot(
             graph=graph,
             thread_id=thread_id,
