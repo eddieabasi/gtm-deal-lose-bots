@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     openai_embedding_model: str = "text-embedding-3-small"
     openai_base_url: str = "https://api.openai.com/v1"
+    gemini_api_key: str | None = None
+    gemini_embedding_model: str = "gemini-embedding-2"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
 
     database_url: str = "sqlite:///./data/gtm.db"
 
@@ -78,6 +81,7 @@ class Settings(BaseSettings):
         "xai_api_key",
         "xai_reasoning_effort",
         "openai_api_key",
+        "gemini_api_key",
         "slack_bot_token",
         "slack_app_token",
         "slack_channel_id",
@@ -110,8 +114,8 @@ class Settings(BaseSettings):
     @classmethod
     def known_embedding_provider(cls, value: str) -> str:
         lowered = value.lower()
-        if lowered not in {"hash", "openai"}:
-            raise ValueError("EMBEDDING_PROVIDER must be 'hash' or 'openai'.")
+        if lowered not in {"hash", "openai", "gemini"}:
+            raise ValueError("EMBEDDING_PROVIDER must be 'hash', 'openai', or 'gemini'.")
         return lowered
 
     @field_validator("embedding_dimensions")

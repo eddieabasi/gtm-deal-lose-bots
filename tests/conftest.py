@@ -13,6 +13,7 @@ def isolated_env(monkeypatch, tmp_path):
     for name in (
         "XAI_API_KEY",
         "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
         "SLACK_BOT_TOKEN",
         "SLACK_APP_TOKEN",
         "SLACK_CHANNEL_ID",

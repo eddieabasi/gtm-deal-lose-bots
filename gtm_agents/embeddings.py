@@ -100,6 +100,78 @@ class OpenAIEmbeddings:
         return self.embed_documents([text])[0]
 
 
+class GeminiEmbeddings:
+    """Gemini text embeddings. Documents and queries use different task prefixes.
+
+    gemini-embedding-2 (checked 2026-12-06) accepts 128 to 3072 dimensions and
+    recommends 768. Truncated vectors are normalized again here. The key stays
+    in the x-goog-api-key header and is stripped from errors.
+    """
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str = "gemini-embedding-2",
+        dimensions: int = 768,
+        base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.dimensions = dimensions
+        self._model = model
+        self._api_key = api_key
+        self._client = client or httpx.Client(base_url=base_url.rstrip("/"), timeout=30.0)
+        self._owns_client = client is None
+
+    def close(self) -> None:
+        if self._owns_client:
+            self._client.close()
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        prepared = [f"title: none | text: {text or ' '}" for text in texts]
+        return self._embed(prepared)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed([f"task: search result | query: {text or ' '}"])[0]
+
+    def _embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        model_name = f"models/{self._model}"
+        response = self._client.post(
+            f"/models/{self._model}:batchEmbedContents",
+            headers={"x-goog-api-key": self._api_key},
+            json={
+                "requests": [
+                    {
+                        "model": model_name,
+                        "content": {"parts": [{"text": text}]},
+                        "output_dimensionality": self.dimensions,
+                    }
+                    for text in texts
+                ]
+            },
+        )
+        if response.status_code >= 400:
+            body = response.text.replace(self._api_key, "[redacted]")[:300]
+            raise ConfigurationError(
+                f"Gemini embeddings failed with HTTP {response.status_code}: {body}"
+            )
+        rows = response.json().get("embeddings") or []
+        if len(rows) != len(texts):
+            raise ConfigurationError(
+                f"Gemini returned {len(rows)} embeddings for {len(texts)} inputs."
+            )
+        vectors = [_normalize(list(row.get("values") or [])) for row in rows]
+        for vector in vectors:
+            if len(vector) != self.dimensions:
+                raise ConfigurationError(
+                    "Gemini returned a vector with "
+                    f"{len(vector)} dimensions, expected {self.dimensions}."
+                )
+        return vectors
+
+
 def build_embeddings(settings: Settings) -> EmbeddingsProvider:
     if settings.embedding_provider == "hash":
         return HashEmbeddings(settings.embedding_dimensions)
@@ -111,6 +183,20 @@ def build_embeddings(settings: Settings) -> EmbeddingsProvider:
             model=settings.openai_embedding_model,
             dimensions=settings.embedding_dimensions,
             base_url=settings.openai_base_url,
+        )
+    if settings.embedding_provider == "gemini":
+        if not settings.gemini_api_key:
+            raise ConfigurationError("EMBEDDING_PROVIDER=gemini requires GEMINI_API_KEY.")
+        if not 128 <= settings.embedding_dimensions <= 3072:
+            raise ConfigurationError(
+                "Gemini embeddings need EMBEDDING_DIMENSIONS between 128 and 3072. "
+                "768 is the size Google recommends."
+            )
+        return GeminiEmbeddings(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_embedding_model,
+            dimensions=settings.embedding_dimensions,
+            base_url=settings.gemini_base_url,
         )
     raise ConfigurationError(f"Unknown EMBEDDING_PROVIDER {settings.embedding_provider!r}.")
 

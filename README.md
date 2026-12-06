@@ -99,6 +99,7 @@ xAI's chat catalog does not list a standalone embeddings model that returns vect
 
 - `EMBEDDING_PROVIDER=hash` (default) is a local hashing embedder. No key.
 - `EMBEDDING_PROVIDER=openai` calls the OpenAI embeddings API with `OPENAI_API_KEY`.
+- `EMBEDDING_PROVIDER=gemini` calls `gemini-embedding-2` with `GEMINI_API_KEY`. Set `EMBEDDING_DIMENSIONS=768`. Google accepts 128 to 3072. Stored vectors from the hash embedder are a different size, so the next lose run writes new ones.
 
 Vectors are 64-dimensional by default so the pgvector column width stays stable. SQLite stores the same vectors as JSON and ranks them in process. `docker-compose.yml` starts Postgres with pgvector for a local `DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/gtm`. CI uses SQLite.
 
