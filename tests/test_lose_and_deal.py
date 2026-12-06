@@ -191,8 +191,10 @@ def test_deal_bot_reports_a_store_outage(monkeypatch, isolated_env):
     deal = next(item for item in generate_deals() if item.id == "deal_open_price")
     result = run_deal_bot(deal, database_url=isolated_env)
     assert result["retrieved_signals"] == []
-    assert result["risk_score"] is None
+    assert result["status"] == "reviewed"
+    assert result["risk_score"] == 0.0
     assert result["errors"] == ["risk-signal store unavailable"]
+    assert "champion" in (result["next_best_action"] or "").lower()
 
 
 def test_deal_bot_stub_reads_loss_signals(isolated_env):
@@ -200,18 +202,25 @@ def test_deal_bot_stub_reads_loss_signals(isolated_env):
     run_lose_bot(deals, as_of="2026-12-05", database_url=isolated_env, emit_stdout=False)
     open_deal = next(deal for deal in deals if deal.id == "deal_open_price")
     result = run_deal_bot(open_deal, database_url=isolated_env)
-    assert result["status"] == "stub"
-    assert result["risk_score"] is None
-    assert result["stalled"] is None
-    assert result["next_best_action"] is None
-    assert result["meddicc_gaps"] == []
-    assert result["missing_stakeholders"] == []
-    assert result["implemented"]["retrieve_risk_signals"] is True
-    assert result["implemented"]["score_deal_risk"] is False
-    assert IMPLEMENTED["next_best_action"] is False
+    assert result["status"] == "reviewed"
+    assert result["stalled"] is False
+    assert 0.0 < result["risk_score"] <= 1.0
+    assert any(driver.startswith("price on ") for driver in result["risk_drivers"])
+    assert "probability" in result["slack"]["text"]
+    assert "commercial comparison" in result["next_best_action"]
+    gap_names = {row["element"] for row in result["meddicc_gaps"]}
+    assert "champion" in gap_names
+    assert "competition" not in gap_names
+    assert "champion" in result["missing_stakeholders"]
+    assert "economic_buyer" not in result["missing_stakeholders"]
+    assert result["implemented"]["score_deal_risk"] is True
+    assert IMPLEMENTED["next_best_action"] is True
     reasons = [row["primary_reason"] for row in result["retrieved_signals"]]
     assert "price" in reasons
-    assert any("week-2: score_deal_risk" in line for line in result["stub_log"])
+    assert result["stub_log"] == []
+    from gtm_agents.slack.blocks import validate_blocks
+
+    validate_blocks(result["slack"]["blocks"])
 
 
 def test_close_timestamps_on_the_last_day_stay_in_the_window(isolated_env):
@@ -398,6 +407,63 @@ def test_rerun_keeps_created_at_and_bad_embeddings_still_rank(isolated_env):
     assert found[0]["id"] == signal["id"]
     assert found[0]["similarity"] > 0
     store.close()
+
+
+def test_a_quiet_open_deal_is_stalled(isolated_env):
+    deals = generate_deals()
+    dark = next(deal for deal in deals if deal.id == "deal_open_dark")
+    result = run_deal_bot(dark, as_of="2026-12-05", database_url=isolated_env)
+    assert result["stalled"] is True
+    assert "21 days" in (result["stall_reason"] or "")
+    assert result["next_best_action"].startswith("Re-engage")
+
+
+def test_writeback_approval_blocks_and_a_restart(monkeypatch, isolated_env, tmp_path):
+    from slack_sdk.models.blocks import Block
+
+    from gtm_agents.checkpoints import Checkpoint
+    from gtm_agents.slack.actions import apply_writeback_action, resume_paused_write
+    from gtm_agents.slack.blocks import build_writeback_approval
+
+    monkeypatch.setenv("CRM_WRITEBACK_ENABLED", "true")
+    deals = generate_deals()
+    path = tmp_path / "checkpoints.sqlite"
+    holder = Checkpoint(str(path))
+    crm = MemoryCRM(deals, writes_enabled=True)
+    paused = run_lose_bot(
+        deals,
+        as_of="2026-12-05",
+        writeback_enabled=True,
+        crm=crm,
+        graph=build_lose_graph(checkpointer=holder.saver),
+        database_url=isolated_env,
+        emit_stdout=False,
+    )
+    holder.close()
+    assert paused["writeback_status"] == "pending_approval"
+    text, blocks = build_writeback_approval(paused["thread_id"], paused["interrupts"][0]["value"])
+    Block.parse_all(blocks)
+    assert any(block["type"] == "actions" for block in blocks)
+    assert "Approve" in text
+
+    seen = {}
+
+    def resume(thread_id, approved):
+        seen["thread_id"] = thread_id
+        seen["approved"] = approved
+        return {"ok": True}
+
+    apply_writeback_action("crm_writeback_approve", paused["thread_id"], resume=resume)
+    assert seen == {"thread_id": paused["thread_id"], "approved": True}
+
+    written = resume_paused_write(
+        paused["thread_id"],
+        True,
+        deals=[],
+        checkpoint_path=str(path),
+    )
+    assert written["writeback_status"] == "written"
+    assert written["thread_id"] == paused["thread_id"]
 
 
 def test_pgvector_sql_is_explicit():

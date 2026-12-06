@@ -1,0 +1,43 @@
+{
+  "_metadata": {
+    "major_version": 2,
+    "minor_version": 1
+  },
+  "display_information": {
+    "name": "GTM Lose and Deal",
+    "description": "Weekly win-loss digest and a live-deal review. CRM writes wait for a button.",
+    "background_color": "#1a1a1a"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "GTM bots",
+      "always_online": false
+    },
+    "slash_commands": [
+      {
+        "command": "/gtm-lose",
+        "description": "Post this week's win-loss digest",
+        "should_escape": false
+      },
+      {
+        "command": "/gtm-deal",
+        "description": "Review one open deal",
+        "usage_hint": "[deal id]",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": ["chat:write", "commands"]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false,
+    "interactivity": {
+      "is_enabled": true
+    }
+  }
+}

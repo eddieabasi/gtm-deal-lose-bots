@@ -22,7 +22,7 @@ from gtm_agents.tracing import apply_tracing
 
 def help_main() -> int:
     print(
-        "Commands: gtm-generate, gtm-lose, gtm-eval, gtm-deal, gtm-serve\n"
+        "Commands: gtm-generate, gtm-lose, gtm-eval, gtm-deal, gtm-slack, gtm-serve\n"
         f"Default model: {DEFAULT_MODEL}. Cheaper option: {CHEAPER_MODEL}."
     )
     return 0
@@ -69,6 +69,14 @@ def lose_main(argv: list[str] | None = None) -> int:
         default=True,
         help="Print Slack Block Kit to stdout. --no-dry-run posts when a token is set.",
     )
+    parser.add_argument("--resume", default=None, help="Thread id of a paused CRM write.")
+    parser.add_argument("--approve", action="store_true")
+    parser.add_argument("--reject", action="store_true")
+    parser.add_argument(
+        "--checkpoint",
+        default=None,
+        help="Sqlite file for a paused write. Defaults to CHECKPOINT_PATH.",
+    )
     args = parser.parse_args(argv)
     settings = get_settings()
     apply_tracing(settings)
@@ -87,27 +95,51 @@ def lose_main(argv: list[str] | None = None) -> int:
         if not settings.slack_bot_token or not settings.slack_channel_id:
             print("SLACK_BOT_TOKEN and SLACK_CHANNEL_ID are required to post.", file=sys.stderr)
             return 1
+    if args.resume and args.approve and args.reject:
+        print("Pass either --approve or --reject.", file=sys.stderr)
+        return 1
+    if args.resume and not args.approve and not args.reject:
+        print("Pass --approve or --reject with --resume.", file=sys.stderr)
+        return 1
     deals = load_deals(path)
-    from gtm_agents.lose_bot.service import run_lose_bot
+    from gtm_agents.checkpoints import Checkpoint
+    from gtm_agents.lose_bot.graph import build_lose_graph
+    from gtm_agents.lose_bot.service import resume_lose_bot, run_lose_bot
 
     crm = MemoryCRM(deals, writes_enabled=settings.crm_writeback_enabled)
+    checkpoint_path = args.checkpoint or settings.checkpoint_path
+    if checkpoint_path is None and (args.resume or settings.crm_writeback_enabled):
+        checkpoint_path = "data/checkpoints.sqlite"
+    holder = Checkpoint(checkpoint_path)
+    graph = build_lose_graph(checkpointer=holder.saver)
     try:
-        result = run_lose_bot(
-            deals,
-            settings=settings,
-            as_of=args.as_of,
-            window_days=args.window_days,
-            dry_run=args.dry_run,
-            emit_stdout=True,
-            database_url=args.database_url,
-            crm=crm,
-        )
-    except ConfigurationError as exc:
+        if args.resume:
+            result = resume_lose_bot(
+                graph=graph,
+                thread_id=args.resume,
+                approved=args.approve,
+                crm=crm,
+            )
+        else:
+            result = run_lose_bot(
+                deals,
+                settings=settings,
+                as_of=args.as_of,
+                window_days=args.window_days,
+                dry_run=args.dry_run,
+                emit_stdout=True,
+                database_url=args.database_url,
+                crm=crm,
+                graph=graph,
+            )
+    except (ConfigurationError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
+    finally:
+        holder.close()
     print(
         f"Extractor: {result['extractor']}. Signals stored: {result['signals_written']}. "
-        f"Write-back: {result['writeback_status']}.",
+        f"Write-back: {result['writeback_status']}. Thread: {result['thread_id']}.",
         file=sys.stderr,
     )
     if result["errors"]:
@@ -146,8 +178,74 @@ def eval_main(argv: list[str] | None = None) -> int:
     return 1 if report.mismatches else 0
 
 
+def slack_main(argv: list[str] | None = None) -> int:
+    """Socket Mode listener for the write-back buttons. Blocks until interrupted."""
+    parser = argparse.ArgumentParser(description="Listen for CRM write-back buttons.")
+    parser.add_argument("--input", default="data/synthetic/deals.json")
+    parser.add_argument("--checkpoint", default=None)
+    args = parser.parse_args(argv)
+    settings = get_settings()
+    if not settings.slack_bot_token or not settings.slack_app_token:
+        print("SLACK_BOT_TOKEN and SLACK_APP_TOKEN are required.", file=sys.stderr)
+        return 1
+    path = args.checkpoint or settings.checkpoint_path
+    if not path:
+        print("CHECKPOINT_PATH is required so a button can resume the write.", file=sys.stderr)
+        return 1
+    deals = load_deals(Path(args.input)) if Path(args.input).exists() else []
+    from slack_bolt import App
+    from slack_bolt.adapter.socket_mode import SocketModeHandler
+
+    from gtm_agents.deal_bot.service import run_deal_bot
+    from gtm_agents.lose_bot.graph import build_lose_graph
+    from gtm_agents.lose_bot.service import run_lose_bot
+    from gtm_agents.slack.actions import resume_paused_write
+    from gtm_agents.slack.flow import register_workspace_handlers
+
+    app = App(token=settings.slack_bot_token, token_verification_enabled=False)
+
+    def run_lose():
+        from gtm_agents.checkpoints import Checkpoint
+
+        holder = Checkpoint(path)
+        try:
+            graph = build_lose_graph(checkpointer=holder.saver)
+            crm = MemoryCRM(deals, writes_enabled=settings.crm_writeback_enabled)
+            return run_lose_bot(
+                deals,
+                settings=settings,
+                as_of=settings.sample_as_of,
+                dry_run=True,
+                emit_stdout=False,
+                crm=crm,
+                graph=graph,
+            )
+        finally:
+            holder.close()
+
+    def run_deal(deal_id: str):
+        deal = next((item for item in deals if item.id == deal_id), None)
+        if deal is None:
+            return None
+        return run_deal_bot(deal, as_of=settings.sample_as_of)
+
+    def resume(thread_id: str, approved: bool) -> dict:
+        return resume_paused_write(
+            thread_id,
+            approved,
+            deals=deals,
+            settings=settings,
+            checkpoint_path=path,
+        )
+
+    register_workspace_handlers(app, run_lose=run_lose, run_deal=run_deal, resume=resume)
+    print("Listening for /gtm-lose, /gtm-deal, and write-back buttons.", file=sys.stderr)
+    SocketModeHandler(app, settings.slack_app_token).start()
+    return 0
+
+
 def deal_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run the Deal bot stub for one deal.")
+    parser = argparse.ArgumentParser(description="Review one open deal against stored losses.")
     parser.add_argument("--input", default="data/synthetic/deals.json")
     parser.add_argument("--deal-id", default="deal_open_price")
     parser.add_argument("--database-url", default=None)

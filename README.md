@@ -1,6 +1,6 @@
 # gtm-deal-lose-bots
 
-Two GTM engineering agents on [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) and [xAI Grok](https://docs.x.ai/) through [`ChatXAI`](https://docs.langchain.com/oss/python/integrations/chat/xai). Week 1 ships the Lose bot. The Deal bot is a typed stub that already reads what the Lose bot stores.
+Two GTM engineering agents on [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) and [xAI Grok](https://docs.x.ai/) through [`ChatXAI`](https://docs.langchain.com/oss/python/integrations/chat/xai). The Lose bot turns closed-lost notes into a weekly digest and a risk-signal store. The Deal bot reads that store and returns a similarity index, a stall check, MEDDICC gaps, missing stakeholders, and one next action. The index is not a win probability.
 
 All sample deals, accounts, and people are fictional. The repo is meant to stay public, so it does not ship a CRM export.
 
@@ -78,7 +78,7 @@ uv run gtm-serve
 - `POST /v1/webhooks/hubspot` validates a closed-lost property change and does not write back. Set `HUBSPOT_CLIENT_SECRET` before exposing it; without that secret the route accepts unsigned JSON
 - `POST /v1/lose-bot/runs` runs the Lose bot in dry-run mode
 - `POST /v1/lose-bot/resume` resumes a paused CRM write when write-back is enabled
-- `POST /v1/deal-bot/runs` runs the Deal bot stub
+- `POST /v1/deal-bot/runs` runs the Deal bot review
 
 ## Models
 
@@ -104,9 +104,23 @@ Vectors are 64-dimensional by default so the pgvector column width stays stable.
 
 ## CRM writes and Slack
 
-CRM writes are off unless `CRM_WRITEBACK_ENABLED=true`. When a run is allowed to write, `crm_writeback` calls LangGraph `interrupt()` with the proposed properties and does not call the adapter until a resume payload sets `approved` to true. The flag is checked again after approval, so it has to stay on until the resume. A deal that fails to write is recorded and the rest continue; the run status is `written`, `partial`, or `error`. Pausing is in-process (`InMemorySaver`); a restart drops a paused write.
+CRM writes are off unless `CRM_WRITEBACK_ENABLED=true`. When a run is allowed to write, `crm_writeback` calls LangGraph `interrupt()` with the proposed properties and does not call the adapter until a resume payload sets `approved` to true. The flag is checked again after approval, so it has to stay on until the resume. A deal that fails to write is recorded and the rest continue; the run status is `written`, `partial`, or `error`. With write-back enabled, the CLI stores the pause in `data/checkpoints.sqlite` (or `CHECKPOINT_PATH`). Resume with `uv run gtm-lose --resume THREAD --approve` or `--reject`. Leave the path unset and the API keeps the pause in memory.
 
-Slack delivery uses Slack Bolt. Dry-run is the default and prints Block Kit to stdout. `SLACK_DRY_RUN=true` stays in force even if graph state asks to post. Posting requires `SLACK_DRY_RUN=false`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`, and `uv run gtm-lose --no-dry-run`. Point that at a test workspace or a private channel.
+Slack delivery uses Slack Bolt. Dry-run is the default and prints Block Kit to stdout, including Approve / Reject buttons when a write is paused. `SLACK_DRY_RUN=true` stays in force even if graph state asks to post. Posting from the CLI requires `SLACK_DRY_RUN=false`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`, and `uv run gtm-lose --no-dry-run`.
+
+To talk to the bot in a workspace, create a Slack app from `slack/manifest.json` (Socket Mode, `chat:write`, `commands`). Then, in the app settings, create an app-level token with the `connections:write` scope. Install the app, invite it to a channel, and put `SLACK_BOT_TOKEN` (`xoxb-`) and `SLACK_APP_TOKEN` (`xapp-`) in the environment. `CHECKPOINT_PATH` must be set so a button can resume the write.
+
+```bash
+uv run gtm-generate --as-of 2026-12-05
+uv run gtm-slack
+```
+
+In that channel:
+
+- `/gtm-lose` posts the weekly digest. When `CRM_WRITEBACK_ENABLED=true`, it also posts Approve / Reject. The click replies in the thread and removes the buttons.
+- `/gtm-deal deal_open_price` posts that deal's review. `/gtm-deal deal_open_dark` is the stalled sample.
+
+A slash command replies in the channel where it was typed. `SLACK_DRY_RUN` still blocks `gtm-lose --no-dry-run`; it does not block a command you typed.
 
 ## Production guards
 
@@ -122,11 +136,11 @@ The golden file is the lost slice of `generate_deals(seed=7)`. Labels are the re
 
 ```
 gtm_agents/lose_bot/     Lose bot state, graph, extractor, clusters
-gtm_agents/deal_bot/     Deal bot state and stub graph
+gtm_agents/deal_bot/     Deal bot state, review rules, and graph
 gtm_agents/crm/          CRM adapter, in-memory CRM, HubSpot client
 gtm_agents/memory/       Risk-signal store (SQLite or Postgres + pgvector)
 gtm_agents/synthetic/    Fictional deals, notes, emails, transcripts
-gtm_agents/slack/        Block Kit digest and Bolt delivery
+gtm_agents/slack/        Block Kit digest, deal review, write-back buttons
 gtm_agents/evals/        Metric harness
 gtm_agents/api/          FastAPI app
 evals/golden/            Labeled lost deals
@@ -141,7 +155,7 @@ langgraph.json           Lose and Deal graphs for a later Agent Server deploy
 
 ## Roadmap
 
-- **Week 2.** Deal bot for real: deal risk scoring, stalled-deal detection, MEDDICC gaps, missing stakeholders, and next-best-action, using the risk-signal store. Slack delivery into a test workspace, including the write-back approval.
+- **Week 2 is in the tree.** The Deal bot scores a live deal from stored losses, flags a stall after 14 quiet days, lists MEDDICC gaps and missing stakeholders, and picks one next action from those rules. Write-back approval can be resumed after a restart when `CHECKPOINT_PATH` is set. `gtm-slack` listens for the buttons.
 - **Week 3.** Evals against Grok on messier notes, and a real HubSpot portal behind the existing adapter. Salesforce stays a second adapter, not a rewrite.
 
 ## Development

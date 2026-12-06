@@ -1,6 +1,6 @@
 [project]
 name = "gtm-lose-deal-bots"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lose bot and Deal bot for GTM engineering, on LangGraph and xAI Grok."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,6 +12,7 @@ dependencies = [
     "langchain>=1.5.2",
     "langchain-xai>=1.4.1",
     "langgraph>=1.2.25",
+    "langgraph-checkpoint-sqlite>=2.0",
     "langsmith>=0.16.8",
     "pgvector>=0.3",
     "psycopg[binary]>=3.2",
@@ -27,6 +28,7 @@ gtm-generate = "gtm_agents.cli:generate_main"
 gtm-lose = "gtm_agents.cli:lose_main"
 gtm-eval = "gtm_agents.cli:eval_main"
 gtm-deal = "gtm_agents.cli:deal_main"
+gtm-slack = "gtm_agents.cli:slack_main"
 gtm-serve = "gtm_agents.cli:serve_main"
 
 [dependency-groups]

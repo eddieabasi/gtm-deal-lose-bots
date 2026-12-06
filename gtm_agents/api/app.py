@@ -12,9 +12,9 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from gtm_agents.checkpoints import Checkpoint
 from gtm_agents.config import get_settings
 from gtm_agents.crm.hubspot import hubspot_signature_is_valid
 from gtm_agents.crm.memory import MemoryCRM
@@ -23,7 +23,7 @@ from gtm_agents.deal_bot.service import run_deal_bot
 from gtm_agents.domain import Deal
 from gtm_agents.embeddings import HashEmbeddings
 from gtm_agents.lose_bot.graph import build_lose_graph
-from gtm_agents.lose_bot.service import resume_lose_bot, run_lose_bot
+from gtm_agents.lose_bot.service import deals_from_thread, resume_lose_bot, run_lose_bot
 from gtm_agents.memory.store import RiskSignalStore
 from gtm_agents.synthetic.generator import load_deals
 
@@ -164,9 +164,10 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="GTM Lose and Deal bots",
         version="0.1.0",
-        summary="Week-1 win-loss analyst and a stubbed live-deal copilot.",
+        summary="Win-loss analyst and a live-deal review.",
     )
-    app.state.checkpointer = InMemorySaver()
+    app.state.checkpoint = Checkpoint(get_settings().checkpoint_path)
+    app.state.checkpointer = app.state.checkpoint.saver
     app.state.lose_graph = build_lose_graph(checkpointer=app.state.checkpointer)
     app.state.deal_graph = build_deal_graph()
     app.state.pending = {}
@@ -267,7 +268,10 @@ def create_app() -> FastAPI:
         with request.app.state.lock:
             crm = request.app.state.pending.get(body.thread_id)
             if crm is None:
-                raise HTTPException(status_code=404, detail="No paused run for that thread.")
+                recovered = deals_from_thread(request.app.state.lose_graph, body.thread_id)
+                if not recovered:
+                    raise HTTPException(status_code=404, detail="No paused run for that thread.")
+                crm = MemoryCRM(recovered, writes_enabled=True)
             outcome = resume_lose_bot(
                 graph=request.app.state.lose_graph,
                 thread_id=body.thread_id,

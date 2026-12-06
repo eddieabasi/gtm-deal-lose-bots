@@ -215,6 +215,89 @@ def with_footer(blocks: list[dict], *, run_id: str, footer: str) -> list[dict]:
     return [*blocks, _context(f"{prefix}-context", footer)]
 
 
+def build_deal_review(result: dict) -> tuple[str, list[dict]]:
+    """Slack message for one live deal. The score line says it is not a probability."""
+    deal_id = slack_text(str(result.get("deal_id") or "unknown deal"))
+    score = result.get("risk_score")
+    score_text = "n/a" if score is None else f"{float(score):.3f}"
+    action = result.get("next_best_action") or "No action recorded."
+    drivers = result.get("risk_drivers") or []
+    gaps = [row.get("element") or "" for row in result.get("meddicc_gaps") or []]
+    missing = result.get("missing_stakeholders") or []
+    stall = result.get("stall_reason") or "Stall was not checked."
+    prefix = deal_id.replace(" ", "-")[:24] or "deal"
+    summary = (
+        f"*{deal_id}*\n"
+        f"Risk index *{score_text}* against stored losses. "
+        "This is a similarity index, not a win probability.\n"
+        f"Next: {slack_text(action)}"
+    )
+    detail = _lines(
+        "Drivers",
+        [f"• {slack_text(item)}" for item in drivers] or ["• none"],
+    )
+    qual = (
+        f"*MEDDICC gaps:* {slack_text(', '.join(gaps) if gaps else 'none')}\n"
+        f"*Missing stakeholders:* {slack_text(', '.join(missing) if missing else 'none')}\n"
+        f"*Stall:* {slack_text(stall)}"
+    )
+    blocks = [
+        _header(f"{prefix}-header", f"Deal review {deal_id}"[:150]),
+        _section(f"{prefix}-summary", summary),
+        _section(f"{prefix}-drivers", detail),
+        _section(f"{prefix}-qual", qual),
+    ]
+    fallback = (
+        f"Deal review {deal_id}. Risk index {score_text} "
+        f"(similarity index, not a win probability). {action}"
+    )
+    validate_blocks(blocks)
+    return fallback[:3000], blocks
+
+
+def build_writeback_approval(thread_id: str, proposal: dict) -> tuple[str, list[dict]]:
+    """Approve / reject buttons for a paused CRM write. Button values are the thread id."""
+    updates = proposal.get("deal_updates") or []
+    lines = []
+    for update in updates[:8]:
+        props = update.get("properties") or {}
+        reason = slack_text(str(props.get("loss_reason_primary") or "unlabeled"))
+        deal_id = slack_text(str(update.get("deal_id") or "deal"))
+        lines.append(f"• *{deal_id}* — {reason}")
+    if len(updates) > 8:
+        lines.append(f"• and {len(updates) - 8} more")
+    prefix = (thread_id or "writeback")[:24]
+    summary = "*Approve writing loss-reason properties back to the CRM?*\n" + (
+        "\n".join(lines) if lines else "No deals to update."
+    )
+    blocks = [
+        _header(f"{prefix}-header", "Approve CRM write-back"),
+        _section(f"{prefix}-summary", summary),
+        {
+            "type": "actions",
+            "block_id": f"{prefix}-actions",
+            "elements": [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Approve write-back"},
+                    "style": "primary",
+                    "action_id": "crm_writeback_approve",
+                    "value": thread_id[:2000],
+                },
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Reject"},
+                    "action_id": "crm_writeback_reject",
+                    "value": thread_id[:2000],
+                },
+            ],
+        },
+    ]
+    fallback = f"Approve CRM write-back for {len(updates)} deals."
+    validate_blocks(blocks)
+    return fallback, blocks
+
+
 def validate_blocks(blocks: list[dict]) -> None:
     """Check the constraints documented for the blocks this digest uses."""
     if not blocks:
@@ -264,5 +347,29 @@ def validate_blocks(blocks: list[dict]) -> None:
                     raise ValueError("Context elements must be text or image.")
                 if element.get("type") != "image" and not element.get("text"):
                     raise ValueError("Context text elements need text.")
+        elif kind == "actions":
+            elements = block.get("elements") or []
+            if not 1 <= len(elements) <= 25:
+                raise ValueError("An actions block needs 1 to 25 elements.")
+            action_ids: set[str] = set()
+            for element in elements:
+                if element.get("type") != "button":
+                    raise ValueError("This message only uses button elements in actions.")
+                text = element.get("text") or {}
+                if text.get("type") != "plain_text":
+                    raise ValueError("Button text must be plain_text.")
+                label = text.get("text") or ""
+                if not 1 <= len(label) <= 75:
+                    raise ValueError("Button text must be 1 to 75 characters.")
+                action_id = element.get("action_id") or ""
+                if not action_id or len(action_id) > 255 or action_id in action_ids:
+                    raise ValueError("Each button needs a unique action_id.")
+                action_ids.add(action_id)
+                value = element.get("value") or ""
+                if len(value) > 2000:
+                    raise ValueError("Button value must be at most 2000 characters.")
+                style = element.get("style")
+                if style not in {None, "primary", "danger"}:
+                    raise ValueError("Button style must be primary or danger.")
         else:
             raise ValueError(f"Unsupported block type {kind!r}.")
