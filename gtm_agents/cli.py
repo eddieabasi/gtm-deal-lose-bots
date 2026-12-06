@@ -7,8 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from gtm_agents.config import CHEAPER_MODEL, DEFAULT_MODEL, get_settings
-from gtm_agents.crm.memory import MemoryCRM
-from gtm_agents.errors import ConfigurationError
+from gtm_agents.errors import ConfigurationError, CRMError
 from gtm_agents.synthetic.generator import (
     DEFAULT_AS_OF,
     DEFAULT_COUNT,
@@ -60,6 +59,12 @@ def generate_main(argv: list[str] | None = None) -> int:
 def lose_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Lose bot and print a win-loss digest.")
     parser.add_argument("--input", default="data/synthetic/deals.json")
+    parser.add_argument(
+        "--source",
+        choices=("auto", "file", "hubspot"),
+        default="auto",
+        help="auto reads HubSpot when HUBSPOT_TOKEN is set, otherwise the JSON file.",
+    )
     parser.add_argument("--as-of", default=DEFAULT_AS_OF.isoformat())
     parser.add_argument("--window-days", type=int, default=7)
     parser.add_argument("--database-url", default=None)
@@ -80,8 +85,15 @@ def lose_main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     settings = get_settings()
     apply_tracing(settings)
+    from gtm_agents.crm.select import crm_backend
+
+    try:
+        backend = crm_backend(settings, args.source)
+    except ConfigurationError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     path = Path(args.input)
-    if not path.exists():
+    if backend == "file" and not path.exists():
         print(f"Input not found: {path}. Run gtm-generate first.", file=sys.stderr)
         return 1
     if not args.dry_run:
@@ -101,42 +113,58 @@ def lose_main(argv: list[str] | None = None) -> int:
     if args.resume and not args.approve and not args.reject:
         print("Pass --approve or --reject with --resume.", file=sys.stderr)
         return 1
-    deals = load_deals(path)
     from gtm_agents.checkpoints import Checkpoint
-    from gtm_agents.lose_bot.graph import build_lose_graph
+    from gtm_agents.crm.select import open_crm
+    from gtm_agents.lose_bot.graph import build_lose_graph, window_bounds
     from gtm_agents.lose_bot.service import resume_lose_bot, run_lose_bot
 
-    crm = MemoryCRM(deals, writes_enabled=settings.crm_writeback_enabled)
-    checkpoint_path = args.checkpoint or settings.checkpoint_path
-    if checkpoint_path is None and (args.resume or settings.crm_writeback_enabled):
-        checkpoint_path = "data/checkpoints.sqlite"
-    holder = Checkpoint(checkpoint_path)
-    graph = build_lose_graph(checkpointer=holder.saver)
+    crm = open_crm(settings, source=backend)
     try:
-        if args.resume:
-            result = resume_lose_bot(
-                graph=graph,
-                thread_id=args.resume,
-                approved=args.approve,
-                crm=crm,
+        if backend == "hubspot":
+            start, end = window_bounds(args.as_of, args.window_days)
+            deals = crm.list_closed_deals(since=start.isoformat(), until=end.isoformat())
+            print(
+                f"CRM: hubspot. Closed deals in {start.isoformat()}..{end.isoformat()}: "
+                f"{len(deals)}.",
+                file=sys.stderr,
             )
         else:
-            result = run_lose_bot(
-                deals,
-                settings=settings,
-                as_of=args.as_of,
-                window_days=args.window_days,
-                dry_run=args.dry_run,
-                emit_stdout=True,
-                database_url=args.database_url,
-                crm=crm,
-                graph=graph,
-            )
-    except (ConfigurationError, ValueError) as exc:
+            deals = load_deals(path)
+            print(f"CRM: file. Deals loaded: {len(deals)}.", file=sys.stderr)
+        checkpoint_path = args.checkpoint or settings.checkpoint_path
+        if checkpoint_path is None and (args.resume or settings.crm_writeback_enabled):
+            checkpoint_path = "data/checkpoints.sqlite"
+        holder = Checkpoint(checkpoint_path)
+        graph = build_lose_graph(checkpointer=holder.saver)
+        try:
+            if args.resume:
+                result = resume_lose_bot(
+                    graph=graph,
+                    thread_id=args.resume,
+                    approved=args.approve,
+                    crm=crm,
+                )
+            else:
+                result = run_lose_bot(
+                    deals,
+                    settings=settings,
+                    as_of=args.as_of,
+                    window_days=args.window_days,
+                    dry_run=args.dry_run,
+                    emit_stdout=True,
+                    database_url=args.database_url,
+                    crm=crm,
+                    graph=graph,
+                )
+        finally:
+            holder.close()
+    except (ConfigurationError, CRMError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     finally:
-        holder.close()
+        close = getattr(crm, "close", None)
+        if close is not None:
+            close()
     print(
         f"Extractor: {result['extractor']}. Signals stored: {result['signals_written']}. "
         f"Write-back: {result['writeback_status']}. Thread: {result['thread_id']}.",
@@ -192,12 +220,17 @@ def slack_main(argv: list[str] | None = None) -> int:
     if not path:
         print("CHECKPOINT_PATH is required so a button can resume the write.", file=sys.stderr)
         return 1
-    deals = load_deals(Path(args.input)) if Path(args.input).exists() else []
+    from gtm_agents.crm.select import crm_backend
+
+    backend = crm_backend(settings)
+    deals = []
+    if backend == "file" and Path(args.input).exists():
+        deals = load_deals(Path(args.input))
     from slack_bolt import App
     from slack_bolt.adapter.socket_mode import SocketModeHandler
 
     from gtm_agents.deal_bot.service import run_deal_bot
-    from gtm_agents.lose_bot.graph import build_lose_graph
+    from gtm_agents.lose_bot.graph import build_lose_graph, window_bounds
     from gtm_agents.lose_bot.service import run_lose_bot
     from gtm_agents.slack.actions import resume_paused_write
     from gtm_agents.slack.flow import register_workspace_handlers
@@ -206,37 +239,65 @@ def slack_main(argv: list[str] | None = None) -> int:
 
     def run_lose():
         from gtm_agents.checkpoints import Checkpoint
+        from gtm_agents.crm.select import open_crm
 
         holder = Checkpoint(path)
+        crm = open_crm(settings, deals, source=backend)
         try:
             graph = build_lose_graph(checkpointer=holder.saver)
-            crm = MemoryCRM(deals, writes_enabled=settings.crm_writeback_enabled)
+            if backend == "hubspot":
+                as_of = date.today().isoformat()
+                start, end = window_bounds(as_of, 7)
+                live = crm.list_closed_deals(since=start.isoformat(), until=end.isoformat())
+            else:
+                as_of = settings.sample_as_of
+                live = deals
             return run_lose_bot(
-                deals,
+                live,
                 settings=settings,
-                as_of=settings.sample_as_of,
+                as_of=as_of,
                 dry_run=True,
                 emit_stdout=False,
                 crm=crm,
                 graph=graph,
             )
         finally:
+            close = getattr(crm, "close", None)
+            if close is not None:
+                close()
             holder.close()
 
     def run_deal(deal_id: str):
+        from gtm_agents.crm.select import open_crm
+
         deal = next((item for item in deals if item.id == deal_id), None)
+        if deal is None and backend == "hubspot":
+            crm = open_crm(settings, source="hubspot")
+            try:
+                deal = crm.get_deal(deal_id)
+            finally:
+                crm.close()
         if deal is None:
             return None
         return run_deal_bot(deal, as_of=settings.sample_as_of)
 
     def resume(thread_id: str, approved: bool) -> dict:
-        return resume_paused_write(
-            thread_id,
-            approved,
-            deals=deals,
-            settings=settings,
-            checkpoint_path=path,
-        )
+        from gtm_agents.crm.select import open_crm
+
+        crm = open_crm(settings, deals, source=backend)
+        try:
+            return resume_paused_write(
+                thread_id,
+                approved,
+                deals=deals,
+                settings=settings,
+                checkpoint_path=path,
+                crm=crm,
+            )
+        finally:
+            close = getattr(crm, "close", None)
+            if close is not None:
+                close()
 
     register_workspace_handlers(app, run_lose=run_lose, run_deal=run_deal, resume=resume)
     print("Listening for /gtm-lose, /gtm-deal, and write-back buttons.", file=sys.stderr)
