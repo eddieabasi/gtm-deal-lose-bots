@@ -196,9 +196,38 @@ def slack_main(argv: list[str] | None = None) -> int:
     from slack_bolt import App
     from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-    from gtm_agents.slack.actions import register_writeback_actions, resume_paused_write
+    from gtm_agents.deal_bot.service import run_deal_bot
+    from gtm_agents.lose_bot.graph import build_lose_graph
+    from gtm_agents.lose_bot.service import run_lose_bot
+    from gtm_agents.slack.actions import resume_paused_write
+    from gtm_agents.slack.flow import register_workspace_handlers
 
     app = App(token=settings.slack_bot_token, token_verification_enabled=False)
+
+    def run_lose():
+        from gtm_agents.checkpoints import Checkpoint
+
+        holder = Checkpoint(path)
+        try:
+            graph = build_lose_graph(checkpointer=holder.saver)
+            crm = MemoryCRM(deals, writes_enabled=settings.crm_writeback_enabled)
+            return run_lose_bot(
+                deals,
+                settings=settings,
+                as_of=settings.sample_as_of,
+                dry_run=True,
+                emit_stdout=False,
+                crm=crm,
+                graph=graph,
+            )
+        finally:
+            holder.close()
+
+    def run_deal(deal_id: str):
+        deal = next((item for item in deals if item.id == deal_id), None)
+        if deal is None:
+            return None
+        return run_deal_bot(deal, as_of=settings.sample_as_of)
 
     def resume(thread_id: str, approved: bool) -> dict:
         return resume_paused_write(
@@ -209,7 +238,8 @@ def slack_main(argv: list[str] | None = None) -> int:
             checkpoint_path=path,
         )
 
-    register_writeback_actions(app, resume)
+    register_workspace_handlers(app, run_lose=run_lose, run_deal=run_deal, resume=resume)
+    print("Listening for /gtm-lose, /gtm-deal, and write-back buttons.", file=sys.stderr)
     SocketModeHandler(app, settings.slack_app_token).start()
     return 0
 
