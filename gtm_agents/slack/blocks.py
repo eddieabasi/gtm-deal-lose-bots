@@ -1,8 +1,13 @@
-"""Slack Block Kit for the weekly win-loss digest.
+"""Slack Block Kit for GTM bot messages.
 
-Block shapes follow the Slack docs for header, section, divider, and context
-(fetched 2026-12-05). mrkdwn uses single asterisks for bold.
+The layout follows Slack's Block Kit guidance (docs.slack.dev, checked 2026-12-06):
+a header states the message, a section `fields` grid holds the facts, one section
+covers each remaining idea, and a context block carries the run metadata.
+mrkdwn uses a single asterisk for bold. The written rules are in
+`docs/slack-messages.md`.
 """
+
+from datetime import date
 
 
 def escape_mrkdwn(text: str) -> str:
@@ -82,6 +87,39 @@ def _lines(title: str, rows: list[str]) -> str:
     return f"*{title}*\n" + "\n".join(rows)
 
 
+def _field(label: str, value: str) -> dict:
+    """One cell of a section fields grid. Slack renders these two per row."""
+    text = f"*{label}*\n{value}"
+    return {"type": "mrkdwn", "text": text[:2000]}
+
+
+def _fields(block_id: str, pairs: list[tuple[str, str]]) -> dict:
+    return {
+        "type": "section",
+        "block_id": block_id,
+        "fields": [_field(label, value) for label, value in pairs[:10]],
+    }
+
+
+def _window_label(start: str, end: str) -> str:
+    """Short date range for a header. Falls back to the raw strings."""
+    try:
+        first = date.fromisoformat(start)
+        last = date.fromisoformat(end)
+    except ValueError:
+        return f"{start} to {end}"
+    if first == last:
+        return f"{first.day} {first.strftime('%b')} {first.year}"
+    if first.year == last.year and first.month == last.month:
+        return f"{first.day}–{last.day} {last.strftime('%b')} {last.year}"
+    if first.year == last.year:
+        return f"{first.day} {first.strftime('%b')} – {last.day} {last.strftime('%b')} {last.year}"
+    return (
+        f"{first.day} {first.strftime('%b')} {first.year} – "
+        f"{last.day} {last.strftime('%b')} {last.year}"
+    )
+
+
 def build_digest(
     clusters: dict, *, period_start: str, period_end: str, run_id: str
 ) -> tuple[str, str, list[dict]]:
@@ -92,11 +130,6 @@ def build_digest(
     amount = _money(clusters["amount_lost"])
     top = clusters["by_reason"][0]["reason"] if clusters["by_reason"] else None
 
-    summary = (
-        f"*{clusters['closed']}* closed deals in this window. "
-        f"*{won}* won, *{lost}* lost. Win rate *{win_rate}*. "
-        f"Lost revenue *{amount}*."
-    )
     reason_rows = [
         (
             f"• *{slack_text(_reason_label(row['reason']))}* — "
@@ -107,35 +140,34 @@ def build_digest(
     ]
     segment_rows = [
         (
-            f"• *{slack_text(_bucket_label(row['label']))}* — "
+            f"• *Segment* {slack_text(_bucket_label(row['label']))} — "
             f"{_count(row['count'], 'loss', 'losses')}, "
-            f"top reason {slack_text(_reason_label(row['top_reason']))}, {_money(row['amount'])}"
+            f"{slack_text(_reason_label(row['top_reason']))}, {_money(row['amount'])}"
         )
         for row in clusters["by_segment"]
     ]
     competitor_rows = [
         (
-            f"• *{slack_text(_bucket_label(row['label']))}* — "
+            f"• *Competitor* {slack_text(_bucket_label(row['label']))} — "
             f"{_count(row['count'], 'loss', 'losses')}, "
-            f"top reason {slack_text(_reason_label(row['top_reason']))}"
+            f"{slack_text(_reason_label(row['top_reason']))}"
         )
         for row in clusters["by_competitor"]
     ]
     stage_rows = [
         (
-            f"• *{slack_text(_bucket_label(row['label']))}* — "
+            f"• *Stage* {slack_text(_bucket_label(row['label']))} — "
             f"{_count(row['count'], 'loss', 'losses')}, "
-            f"top reason {slack_text(_reason_label(row['top_reason']))}"
+            f"{slack_text(_reason_label(row['top_reason']))}"
         )
         for row in clusters["by_stage"]
     ]
     evidence_rows = []
     for example in clusters["examples"]:
         quote = slack_text(example.get("quote") or "")
-        evidence_rows.append(
-            f"• *{slack_text(example.get('account') or example['deal_id'])}* "
-            f"({slack_text(_reason_label(example.get('reason')))}): {quote}"
-        )
+        who = slack_text(example.get("account") or example["deal_id"])
+        reason = slack_text(_reason_label(example.get("reason")))
+        evidence_rows.append(f"*{who}* · {reason}\n{quote}" if quote else f"*{who}* · {reason}")
 
     def text_section(title: str, rows: list[str]) -> list[str]:
         return ["", title, *(rows or ["- none"])]
@@ -178,7 +210,7 @@ def build_digest(
             f"Window: {period_start} to {period_end}",
             "",
             (
-                f"Reviewed {clusters['closed']} closed deals. "
+                f"Reviewed {_count(clusters['closed'], 'closed deal', 'closed deals')}. "
                 f"{won} won, {lost} lost. Win rate {win_rate}. Lost revenue {amount}."
             ),
             *text_section("Top loss reasons", reason_lines),
@@ -196,17 +228,36 @@ def build_digest(
         fallback += f" Top loss reason: {_reason_label(top)}."
 
     prefix = run_id[:24] or "digest"
-    blocks = [
-        _header(f"{prefix}-header", f"Win-loss digest {period_start} to {period_end}"),
-        _section(f"{prefix}-summary", summary),
-        _divider(f"{prefix}-d1"),
-        _section(f"{prefix}-reasons", _lines("Top loss reasons", reason_rows)),
-        _section(f"{prefix}-segments", _lines("By segment", segment_rows)),
-        _section(f"{prefix}-competitors", _lines("By competitor", competitor_rows)),
-        _section(f"{prefix}-stages", _lines("By stage lost", stage_rows)),
-        _divider(f"{prefix}-d2"),
-        _section(f"{prefix}-evidence", _lines("From the notes", evidence_rows)),
+    label = _window_label(period_start, period_end)
+    blocks: list[dict] = [
+        _header(f"{prefix}-header", f"Win-loss · {label}"[:150]),
+        _fields(
+            f"{prefix}-summary",
+            [
+                ("Closed", str(clusters["closed"])),
+                ("Won", str(won)),
+                ("Lost", str(lost)),
+                ("Win rate", win_rate),
+                ("Lost revenue", amount),
+                ("Top reason", slack_text(_reason_label(top)) if top else "None"),
+            ],
+        ),
     ]
+    if not reason_rows and not evidence_rows:
+        blocks.append(_section(f"{prefix}-empty", "No losses in this window."))
+    else:
+        blocks.append(_divider(f"{prefix}-d1"))
+        blocks.append(_section(f"{prefix}-reasons", _lines("Loss reasons", reason_rows)))
+        where = [*segment_rows, *competitor_rows, *stage_rows]
+        if where:
+            blocks.append(_section(f"{prefix}-where", _lines("Where losses landed", where)))
+        if evidence_rows:
+            quoted = [
+                "\n".join(f"> {line}" if line else ">" for line in row.split("\n"))
+                for row in evidence_rows
+            ]
+            blocks.append(_divider(f"{prefix}-d2"))
+            blocks.append(_section(f"{prefix}-evidence", _lines("From the notes", quoted)))
     return readable, fallback, blocks
 
 
@@ -226,26 +277,34 @@ def build_deal_review(result: dict) -> tuple[str, list[dict]]:
     missing = result.get("missing_stakeholders") or []
     stall = result.get("stall_reason") or "Stall was not checked."
     prefix = deal_id.replace(" ", "-")[:24] or "deal"
-    summary = (
-        f"*{deal_id}*\n"
-        f"Risk index *{score_text}* against stored losses. "
-        "This is a similarity index, not a win probability.\n"
-        f"Next: {slack_text(action)}"
-    )
-    detail = _lines(
-        "Drivers",
-        [f"• {slack_text(item)}" for item in drivers] or ["• none"],
-    )
-    qual = (
-        f"*MEDDICC gaps:* {slack_text(', '.join(gaps) if gaps else 'none')}\n"
-        f"*Missing stakeholders:* {slack_text(', '.join(missing) if missing else 'none')}\n"
-        f"*Stall:* {slack_text(stall)}"
-    )
     blocks = [
-        _header(f"{prefix}-header", f"Deal review {deal_id}"[:150]),
-        _section(f"{prefix}-summary", summary),
-        _section(f"{prefix}-drivers", detail),
-        _section(f"{prefix}-qual", qual),
+        _header(f"{prefix}-header", f"Deal review · {deal_id}"[:150]),
+        _fields(
+            f"{prefix}-summary",
+            [
+                ("Deal", deal_id),
+                ("Risk index", score_text),
+                ("Stall", slack_text(stall)[:300]),
+            ],
+        ),
+        _section(
+            f"{prefix}-next",
+            f"*Next*\n{slack_text(action)}\n_Similarity index, not a win probability._",
+        ),
+        _section(
+            f"{prefix}-drivers",
+            _lines("Watch for", [f"• {slack_text(item)}" for item in drivers]),
+        ),
+        _section(
+            f"{prefix}-qual",
+            "\n".join(
+                [
+                    f"*MEDDICC gaps*\n{slack_text(', '.join(gaps) if gaps else 'none')}",
+                    "*Missing stakeholders*\n"
+                    + slack_text(", ".join(missing) if missing else "none"),
+                ]
+            ),
+        ),
     ]
     fallback = (
         f"Deal review {deal_id}. Risk index {score_text} "
@@ -271,8 +330,9 @@ def build_writeback_approval(thread_id: str, proposal: dict) -> tuple[str, list[
         "\n".join(lines) if lines else "No deals to update."
     )
     blocks = [
-        _header(f"{prefix}-header", "Approve CRM write-back"),
+        _header(f"{prefix}-header", "Write loss reasons to the CRM?"),
         _section(f"{prefix}-summary", summary),
+        _context(f"{prefix}-note", "Nothing is written until you approve."),
         {
             "type": "actions",
             "block_id": f"{prefix}-actions",
@@ -332,8 +392,15 @@ def validate_blocks(blocks: list[dict]) -> None:
                 value = text.get("text") or ""
                 if not 1 <= len(value) <= 3000:
                     raise ValueError("Section text must be 1 to 3000 characters.")
-            if fields is not None and len(fields) > 10:
-                raise ValueError("A section allows at most 10 fields.")
+            if fields is not None:
+                if len(fields) > 10:
+                    raise ValueError("A section allows at most 10 fields.")
+                for field in fields:
+                    if field.get("type") not in {"mrkdwn", "plain_text"}:
+                        raise ValueError("Section fields must be mrkdwn or plain_text.")
+                    value = field.get("text") or ""
+                    if not 1 <= len(value) <= 2000:
+                        raise ValueError("A section field must be 1 to 2000 characters.")
         elif kind == "divider":
             extra = set(block) - {"type", "block_id"}
             if extra:
